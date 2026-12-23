@@ -10,11 +10,14 @@
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminBulkController.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminBulkViewController.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminDisputeController.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminDlqApiController.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminEmailController.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminExchangeRateController.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminFeatureApiController.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminFeatureController.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminInvoiceController.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminLockController.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminPlanApiController.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminReconciliationController.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminRefundController.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminRefundRuleController.java
@@ -28,6 +31,7 @@
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminSignupController.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminSuspicionController.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminTaxController.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminTenantApiController.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminTenantController.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminUserController.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/api/AdminViewController.java
@@ -99,10 +103,13 @@
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/config/AsyncConfig.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/config/AsyncExecutorConfig.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/config/CacheConfig.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/config/ExplicitAuthenticationConfig.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/config/I18nConfig.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/config/MdcKeys.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/config/MetricsConfig.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/config/OpenApiConfig.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/config/PasswordEncoderConfig.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/config/PasswordMatchDiagnostic.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/config/SecurityConfig.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/config/WebMvcConfig.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/controller/xero/XeroController.java
@@ -134,6 +141,7 @@
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/feature/FeatureFlagDefaults.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/feature/FeatureFlagRepository.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/feature/FeatureFlagService.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/health/TenantFilterHealthIndicator.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/idempotency/IdempotencyKey.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/idempotency/IdempotencyKeyRepository.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/identity/AppUser.java
@@ -174,6 +182,7 @@
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/ledger/LedgerEntry.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/ledger/LedgerRepository.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/ledger/LedgerService.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/metrics/PrometheusMetricsService.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/money/Money.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/money/MoneyConverter.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/notification/EmailLog.java
@@ -193,6 +202,7 @@
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/ratelimit/RateLimitViolation.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/ratelimit/RateLimitViolationRepository.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/reconciliation/ReconciliationAutoFixService.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/reconciliation/ReconciliationCheckResult.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/reconciliation/ReconciliationDetail.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/reconciliation/ReconciliationDetailRepository.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/reconciliation/ReconciliationEmailService.java
@@ -200,7 +210,15 @@
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/reconciliation/ReconciliationRecordRepository.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/reconciliation/ReconciliationScheduler.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/reconciliation/ReconciliationService.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/reconciliation/ReconciliationSource.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/reconciliation/ReconciliationSummaryScheduler.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/reconciliation/realtime/RealtimeReconciliationConfig.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/reconciliation/realtime/RealtimeReconciliationHealthIndicator.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/reconciliation/realtime/RealtimeReconciliationListener.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/reconciliation/realtime/RealtimeReconciliationProcessor.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/reconciliation/realtime/RealtimeReconciliationProperties.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/reconciliation/realtime/ReconciliationStreamConsumer.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/reconciliation/realtime/ReconciliationStreamPublisher.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/refund/RefundAggregate.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/refund/RefundRule.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/refund/RefundRuleRepository.java
@@ -260,6 +278,7 @@
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/security/EarlySessionSecurityFilter.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/security/LoginAttemptService.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/security/LogoutSuccessHandler.java
+/workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/security/MdcContextFilter.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/security/PasswordResetService.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/security/PasswordResetToken.java
 /workspaces/enterprise-transaction-platform1/src/main/java/com/enterprise/security/PasswordResetTokenRepository.java

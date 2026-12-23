@@ -41,10 +41,26 @@ public class UserActivityLogService {
         entry.setDetails(details);
         entry.setIpAddress(ipAddress);
         entry.setUserAgent(userAgent);
-        entry.setTenantId(TenantContext.getRequiredTenantId());
+
+        // ✅ Tenant resolution: try context first, then look up by userId.
+        //    During login failure, context is empty but we still need to
+        //    attribute the audit row to the right tenant.
+        Long tenantId = TenantContext.getTenantId();
+        if (tenantId == null && userId != null) {
+            tenantId = userRepository.findById(userId)
+                    .map(AppUser::getTenantId)
+                    .orElse(null);
+        }
+        if (tenantId == null) {
+            // Last resort: attribute to tenant 1 (system tenant).
+            // This only happens for events like "unknown email login attempt"
+            // where there's no user to derive the tenant from.
+            tenantId = 1L;
+        }
+        entry.setTenantId(tenantId);
 
         repository.save(entry);
-        log.info("Activity logged: userId={}, action={}", userId, action);
+        log.info("Activity logged: userId={}, action={}, tenantId={}", userId, action, tenantId);
     }
 
     @Transactional
@@ -60,15 +76,6 @@ public class UserActivityLogService {
         return repository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
     }
 
-    /**
-     * Search activity logs with optional filters.
-     *
-     * Tenant scoping rules:
-     *   - SUPER_ADMIN     → no tenant filter; sees every tenant's logs
-     *   - MERCHANT_ADMIN  → automatically scoped to their own tenant
-     *
-     * All optional filters (userId, action, startDate, endDate) apply in both cases.
-     */
     public Page<UserActivityLog> search(Long userId,
                                         String action,
                                         LocalDateTime startDate,
@@ -85,7 +92,6 @@ public class UserActivityLogService {
         boolean isSuperAdmin = currentUser.getRoles().stream()
                 .anyMatch(r -> r.getName().equals("SUPER_ADMIN"));
 
-        // Common filters (applied for everyone)
         Specification<UserActivityLog> spec = Specification.where(null);
         if (userId != null) {
             spec = spec.and(UserActivityLogSpecifications.hasUserId(userId));
@@ -100,7 +106,6 @@ public class UserActivityLogService {
             spec = spec.and(UserActivityLogSpecifications.createdAtBefore(endDate));
         }
 
-        // Tenant scope — skipped for super-admins only
         if (!isSuperAdmin) {
             Long tenantId = TenantContext.getRequiredTenantId();
             spec = spec.and(UserActivityLogSpecifications.hasTenantId(tenantId));

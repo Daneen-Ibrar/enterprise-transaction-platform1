@@ -1,21 +1,37 @@
+
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>API Keys · PayFlow</title>
+
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <meta name="_csrf_parameter" th:content="${_csrf.parameterName}">
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lexend+Deca:wght@100..900&display=swap" rel="stylesheet">
+
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
+
         html, body {
-            font-family: 'Lexend Deca', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            font-family: 'Lexend Deca', -apple-system, BlinkMacSystemFont,
+            'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
             font-weight: 300;
             letter-spacing: -0.011em;
             -webkit-font-smoothing: antialiased;
         }
-        body { background: #f0f4f8; color: #0f172a; padding: 24px; min-height: 100vh; }
+
+        body {
+            background: #f0f4f8;
+            color: #0f172a;
+            padding: 24px;
+            min-height: 100vh;
+        }
+
         .container { max-width: 1200px; margin: 0 auto; }
 
         .page-header {
@@ -28,14 +44,18 @@
             position: relative;
             overflow: hidden;
         }
+
         .page-header::after {
             content: '';
             position: absolute;
-            top: -60px; right: -60px;
-            width: 200px; height: 200px;
+            top: -60px;
+            right: -60px;
+            width: 200px;
+            height: 200px;
             background: radial-gradient(circle, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0) 70%);
             border-radius: 50%;
         }
+
         .page-header-top {
             display: flex;
             justify-content: space-between;
@@ -45,6 +65,7 @@
             position: relative;
             z-index: 1;
         }
+
         .page-header h1 {
             font-size: 1.5rem;
             font-weight: 500;
@@ -55,6 +76,7 @@
             gap: 10px;
             margin-top: 12px;
         }
+
         .back-link {
             display: inline-flex;
             align-items: center;
@@ -69,7 +91,11 @@
             border: 1px solid rgba(255,255,255,0.2);
             transition: all 0.15s ease;
         }
-        .back-link:hover { background: rgba(255,255,255,0.2); color: white; }
+
+        .back-link:hover {
+            background: rgba(255,255,255,0.2);
+            color: white;
+        }
 
         .generate-card {
             background: white;
@@ -79,12 +105,14 @@
             border: 1px solid rgba(226,232,240,0.6);
             margin-bottom: 20px;
         }
+
         .generate-form {
             display: flex;
             gap: 12px;
             align-items: center;
             flex-wrap: wrap;
         }
+
         .generate-form input[type="text"] {
             flex: 1;
             min-width: 240px;
@@ -96,11 +124,13 @@
             font-weight: 300;
             color: #0f172a;
         }
+
         .generate-form input[type="text"]:focus {
             outline: none;
             border-color: #2d6bb8;
-            box-shadow: 0 0 0 4px rgba(45, 107, 184, 0.12);
+            box-shadow: 0 0 0 4px rgba(45,107,184,0.12);
         }
+
         .generate-form input::placeholder { color: #94a3b8; }
 
         .tabs {
@@ -114,6 +144,7 @@
             border: 1px solid rgba(226,232,240,0.6);
             box-shadow: 0 1px 3px rgba(0,0,0,0.04);
         }
+
         .tab-btn {
             padding: 10px 18px;
             border: none;
@@ -126,7 +157,9 @@
             color: #475569;
             transition: all 0.15s ease;
         }
+
         .tab-btn:hover { background: #f1f5f9; color: #0f172a; }
+
         .tab-btn.active {
             background: linear-gradient(135deg, #0b1a33 0%, #1a3a6e 100%);
             color: white;
@@ -141,12 +174,14 @@
             border: 1px solid rgba(226,232,240,0.6);
             margin-bottom: 20px;
         }
+
         .search-form {
             display: flex;
             gap: 10px;
             align-items: center;
             flex-wrap: wrap;
         }
+
         .search-form input[type="text"] {
             flex: 1;
             min-width: 240px;
@@ -158,10 +193,11 @@
             font-weight: 300;
             color: #0f172a;
         }
+
         .search-form input[type="text"]:focus {
             outline: none;
             border-color: #2d6bb8;
-            box-shadow: 0 0 0 3px rgba(45, 107, 184, 0.12);
+            box-shadow: 0 0 0 3px rgba(45,107,184,0.12);
         }
 
         .card {
@@ -178,6 +214,7 @@
             border-collapse: separate;
             border-spacing: 0;
         }
+
         .data-table th {
             text-align: left;
             font-size: 0.7rem;
@@ -189,6 +226,7 @@
             border-bottom: 1px solid #f1f5f9;
             background: #fafbfc;
         }
+
         .data-table td {
             padding: 16px;
             border-bottom: 1px solid #f1f5f9;
@@ -197,14 +235,17 @@
             color: #334155;
             vertical-align: middle;
         }
+
         .data-table tr:last-child td { border-bottom: none; }
         .data-table tbody tr:hover td { background: #fafbfc; }
+
         .data-table td.mono {
             font-family: 'SF Mono', Monaco, Consolas, monospace;
             font-size: 0.8125rem;
             font-weight: 500;
             color: #0f172a;
         }
+
         .data-table td code {
             font-family: 'SF Mono', Monaco, Consolas, monospace;
             font-size: 0.75rem;
@@ -225,6 +266,7 @@
             letter-spacing: 0.05em;
             white-space: nowrap;
         }
+
         .badge-active { background: #d1fae5; color: #065f46; }
         .badge-revoked { background: #fee2e2; color: #991b1b; }
 
@@ -245,24 +287,41 @@
             transition: all 0.15s ease;
             white-space: nowrap;
         }
+
         .btn-success {
             background: linear-gradient(135deg, #10b981, #059669);
             color: white;
             box-shadow: 0 6px 16px rgba(16,185,129,0.2);
         }
-        .btn-success:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(16,185,129,0.3); }
+
+        .btn-success:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 10px 24px rgba(16,185,129,0.3);
+        }
+
         .btn-primary {
             background: linear-gradient(135deg, #0b1a33 0%, #1a3a6e 100%);
             color: white;
             box-shadow: 0 6px 16px rgba(11,26,51,0.2);
         }
-        .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(11,26,51,0.3); }
+
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 10px 24px rgba(11,26,51,0.3);
+        }
+
         .btn-outline {
             background: white;
             color: #475569;
             border: 1px solid #e2e8f0;
         }
-        .btn-outline:hover { border-color: #2d6bb8; color: #2d6bb8; background: #f8faff; }
+
+        .btn-outline:hover {
+            border-color: #2d6bb8;
+            color: #2d6bb8;
+            background: #f8faff;
+        }
+
         .btn-danger {
             background: #fef2f2;
             color: #dc2626;
@@ -270,7 +329,11 @@
             padding: 8px 14px;
             font-size: 0.75rem;
         }
-        .btn-danger:hover { background: #fee2e2; border-color: #ef4444; }
+
+        .btn-danger:hover {
+            background: #fee2e2;
+            border-color: #ef4444;
+        }
 
         .empty-message {
             text-align: center;
@@ -278,18 +341,20 @@
             padding: 60px 20px;
             font-size: 0.875rem;
         }
+
         .empty-message .emoji {
             font-size: 2.5rem;
             display: block;
             margin-bottom: 12px;
         }
 
-        /* Modal */
         .modal-overlay {
             display: none;
             position: fixed;
-            top: 0; left: 0;
-            width: 100%; height: 100%;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
             background: rgba(11,26,51,0.5);
             backdrop-filter: blur(4px);
             z-index: 9999;
@@ -297,7 +362,9 @@
             align-items: center;
             padding: 24px;
         }
+
         .modal-overlay.show { display: flex; }
+
         .modal {
             background: white;
             border-radius: 20px;
@@ -307,22 +374,26 @@
             box-shadow: 0 30px 80px rgba(0,0,0,0.3);
             animation: modalIn 0.3s ease;
         }
+
         @keyframes modalIn {
             from { transform: scale(0.95); opacity: 0; }
             to { transform: scale(1); opacity: 1; }
         }
+
         .modal-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
             margin-bottom: 20px;
         }
+
         .modal-header h2 {
             font-size: 1.25rem;
             font-weight: 500;
             color: #0f172a;
             letter-spacing: -0.02em;
         }
+
         .modal-close {
             background: none;
             border: none;
@@ -332,6 +403,7 @@
             line-height: 1;
             transition: color 0.15s ease;
         }
+
         .modal-close:hover { color: #0f172a; }
 
         .modal-warning {
@@ -344,7 +416,13 @@
             color: #92400e;
             line-height: 1.55;
         }
-        .modal-warning strong { font-weight: 500; display: block; margin-bottom: 6px; }
+
+        .modal-warning strong {
+            font-weight: 500;
+            display: block;
+            margin-bottom: 6px;
+        }
+
         .modal-warning p { margin: 4px 0; }
 
         .key-display {
@@ -360,6 +438,7 @@
             color: #0f172a;
             font-weight: 500;
             margin-bottom: 12px;
+            min-height: 45px;
         }
 
         .key-name-note {
@@ -367,7 +446,11 @@
             color: #94a3b8;
             margin-bottom: 20px;
         }
-        .key-name-note span { font-weight: 500; color: #334155; }
+
+        .key-name-note span {
+            font-weight: 500;
+            color: #334155;
+        }
 
         .modal-footer {
             display: flex;
@@ -377,6 +460,7 @@
             border-top: 1px solid #f1f5f9;
             flex-wrap: wrap;
         }
+
         .copy-btn {
             display: inline-flex;
             align-items: center;
@@ -393,8 +477,16 @@
             box-shadow: 0 8px 20px rgba(16,185,129,0.25);
             transition: all 0.2s ease;
         }
-        .copy-btn:hover { transform: translateY(-1px); box-shadow: 0 12px 28px rgba(16,185,129,0.35); }
-        .copy-btn.copied { background: linear-gradient(135deg, #3b82f6, #2563eb); box-shadow: 0 8px 20px rgba(59,130,246,0.25); }
+
+        .copy-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 12px 28px rgba(16,185,129,0.35);
+        }
+
+        .copy-btn.copied {
+            background: linear-gradient(135deg, #3b82f6, #2563eb);
+            box-shadow: 0 8px 20px rgba(59,130,246,0.25);
+        }
 
         .done-btn {
             display: inline-flex;
@@ -411,14 +503,37 @@
             font-weight: 400;
             transition: all 0.2s ease;
         }
-        .done-btn:hover { border-color: #94a3b8; background: #f8fafc; }
+
+        .done-btn:hover {
+            border-color: #94a3b8;
+            background: #f8fafc;
+        }
 
         @media (max-width: 1000px) {
-            .data-table { display: block; overflow-x: auto; }
-            .data-table th, .data-table td { white-space: nowrap; }
+            .data-table {
+                display: block;
+                overflow-x: auto;
+            }
+
+            .data-table th,
+            .data-table td {
+                white-space: nowrap;
+            }
+        }
+
+        @media (max-width: 600px) {
+            body { padding: 12px; }
+            .page-header { padding: 22px; }
+            .generate-card, .search-card { padding: 16px; }
+            .modal { padding: 24px 20px; }
+            .modal-overlay { padding: 12px; }
+            .key-display { font-size: 0.85rem; padding: 16px; }
+            .modal-footer { justify-content: stretch; }
+            .modal-footer button { flex: 1; justify-content: center; }
         }
     </style>
 </head>
+
 <body>
 <div class="container">
 
@@ -429,50 +544,54 @@
         <h1><span style="font-size:1.5rem;">🔑</span> API Keys</h1>
     </div>
 
-    <!-- Generate -->
     <div class="generate-card">
         <form id="generateForm" class="generate-form">
-            <input type="text" id="keyName" placeholder="Key name (e.g., My App)" required/>
-            <button type="submit" class="btn btn-success">✨ Generate New Key</button>
+            <input type="text" id="keyName"
+                   placeholder="Key name (e.g., My App)" required>
+            <button type="submit" class="btn btn-success">
+                ✨ Generate New Key
+            </button>
         </form>
     </div>
 
-    <!-- Tabs -->
     <div class="tabs">
         <button class="tab-btn active" data-filter="active">✅ Active</button>
         <button class="tab-btn" data-filter="revoked">❌ Revoked</button>
         <button class="tab-btn" data-filter="all">📋 All</button>
     </div>
 
-    <!-- Search -->
     <div class="search-card">
         <div class="search-form">
-            <input type="text" id="searchInput" placeholder="Search by key, name, or user email..."/>
+            <input type="text" id="searchInput"
+                   placeholder="Search by key, name, or user email...">
             <button id="searchBtn" class="btn btn-primary">🔍 Search</button>
             <button id="clearSearchBtn" class="btn btn-outline">Clear</button>
         </div>
     </div>
 
-    <!-- Table -->
     <div class="card">
         <table class="data-table" id="keyTable">
             <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>Key</th>
-                    <th>Name</th>
-                    <th>User</th>
-                    <th>Status</th>
-                    <th>Expires At</th>
-                    <th>Last Used</th>
-                    <th>Created</th>
-                    <th>Actions</th>
-                </tr>
+            <tr>
+                <th>ID</th>
+                <th>Key</th>
+                <th>Name</th>
+                <th>User</th>
+                <th>Status</th>
+                <th>Expires At</th>
+                <th>Last Used</th>
+                <th>Created</th>
+                <th>Actions</th>
+            </tr>
             </thead>
+
             <tbody id="keyTableBody">
-                <tr><td colspan="9" class="empty-message">Loading...</td></tr>
+            <tr>
+                <td colspan="9" class="empty-message">Loading...</td>
+            </tr>
             </tbody>
         </table>
+
         <div id="emptyMessage" class="empty-message" style="display:none;">
             <span class="emoji">🔑</span>
             <p>No keys found matching your criteria.</p>
@@ -481,9 +600,10 @@
 
 </div>
 
-<!-- Modal -->
+<!-- Generated API key modal -->
 <div id="keyModal" class="modal-overlay">
     <div class="modal">
+
         <div class="modal-header">
             <h2>🔑 New API Key Generated</h2>
             <button class="modal-close" onclick="closeModal()">&times;</button>
@@ -495,161 +615,390 @@
             <p>If you lose it, you'll need to revoke and generate a new one.</p>
         </div>
 
-        <div class="key-display" id="newKeyDisplay">ep_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</div>
-        <div class="key-name-note">Key name: <span id="keyNameDisplay">My App</span></div>
+        <div class="key-display" id="newKeyDisplay"></div>
+
+        <div class="key-name-note">
+            Key name: <span id="keyNameDisplay">My App</span>
+        </div>
 
         <div class="modal-footer">
-            <button class="copy-btn" id="copyKeyBtn" onclick="copyKey()">📋 Copy Key</button>
-            <button class="done-btn" onclick="closeModal()">I've Copied It</button>
+            <button class="copy-btn" id="copyKeyBtn" onclick="copyKey()">
+                📋 Copy Key
+            </button>
+            <button class="done-btn" onclick="closeModal()">
+                I've Copied It
+            </button>
         </div>
+
     </div>
 </div>
 
 <script>
-    (function() {
-        let currentFilter = 'active';
-        let currentSearch = '';
-        let pendingKey = null;
+(function () {
 
-        const tbody = document.getElementById('keyTableBody');
-        const emptyMsg = document.getElementById('emptyMessage');
-        const searchInput = document.getElementById('searchInput');
-        const modal = document.getElementById('keyModal');
-        const keyDisplay = document.getElementById('newKeyDisplay');
-        const keyNameDisplay = document.getElementById('keyNameDisplay');
+    const csrfToken =
+        document.querySelector('meta[name="_csrf"]')?.content || '';
 
-        function fetchKeys() {
-            let url = '/admin/api-keys/list?';
-            const params = [];
-            if (currentFilter === 'active') params.push('active=true');
-            else if (currentFilter === 'revoked') params.push('active=false');
-            if (currentSearch.trim()) params.push('search=' + encodeURIComponent(currentSearch.trim()));
-            url += params.join('&');
+    const csrfHeader =
+        document.querySelector('meta[name="_csrf_header"]')?.content
+        || 'X-CSRF-TOKEN';
 
-            fetch(url)
-                .then(response => response.json())
-                .then(data => renderTable(data))
-                .catch(err => {
-                    console.error('Error fetching keys:', err);
-                    tbody.innerHTML = '<tr><td colspan="9" class="empty-message">Error loading keys.</td></tr>';
-                    emptyMsg.style.display = 'none';
-                });
+    let currentFilter = 'active';
+    let currentSearch = '';
+    let pendingKey = null;
+
+    const tbody = document.getElementById('keyTableBody');
+    const emptyMsg = document.getElementById('emptyMessage');
+    const searchInput = document.getElementById('searchInput');
+    const modal = document.getElementById('keyModal');
+    const keyDisplay = document.getElementById('newKeyDisplay');
+    const keyNameDisplay = document.getElementById('keyNameDisplay');
+
+    // Load API keys
+    function fetchKeys() {
+
+        let url = '/admin/api-keys/list?';
+
+        const params = [];
+
+        if (currentFilter === 'active') {
+            params.push('active=true');
+        } else if (currentFilter === 'revoked') {
+            params.push('active=false');
         }
 
-        function renderTable(keys) {
-            tbody.innerHTML = '';
-            if (!keys || keys.length === 0) {
-                emptyMsg.style.display = 'block';
-                return;
-            }
-            emptyMsg.style.display = 'none';
-            keys.forEach(key => {
-                const row = document.createElement('tr');
-                const statusClass = key.active ? 'badge-active' : 'badge-revoked';
-                const statusText = key.active ? '✅ Active' : '❌ Revoked';
-                const expires = key.expiresAt ? new Date(key.expiresAt).toLocaleString() : 'Never';
-                row.innerHTML = `
-                    <td class="mono">${key.id}</td>
-                    <td><code>${key.maskedKey}</code></td>
-                    <td>${key.name}</td>
-                    <td>${key.userEmail}</td>
-                    <td><span class="badge ${statusClass}">${statusText}</span></td>
-                    <td>${expires}</td>
-                    <td>${key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleString() : '—'}</td>
-                    <td>${new Date(key.createdAt).toLocaleString()}</td>
-                    <td>${key.active ? `<button class="btn btn-danger revoke-btn" data-id="${key.id}">🗑️ Revoke</button>` : '—'}</td>
-                `;
-                tbody.appendChild(row);
+        if (currentSearch.trim()) {
+            params.push(
+                'search=' + encodeURIComponent(currentSearch.trim())
+            );
+        }
+
+        url += params.join('&');
+
+        fetch(url, { credentials: 'same-origin' })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('HTTP ' + response.status);
+                }
+                return response.json();
+            })
+            .then(data => renderTable(data))
+            .catch(err => {
+                console.error('Error fetching keys:', err);
+
+                tbody.innerHTML =
+                    '<tr><td colspan="9" class="empty-message">' +
+                    'Error loading keys.</td></tr>';
+
+                emptyMsg.style.display = 'none';
             });
+    }
 
-            document.querySelectorAll('.revoke-btn').forEach(btn => {
-                btn.addEventListener('click', function() {
-                    const id = this.dataset.id;
-                    if (confirm('Are you sure you want to revoke this API key?')) {
-                        fetch(`/admin/api-keys/${id}/revoke`, { method: 'POST' })
-                            .then(response => response.text())
-                            .then(msg => { alert(msg); fetchKeys(); })
-                            .catch(err => alert('Error revoking key: ' + err.message));
-                    }
-                });
+    // Render API key table
+    function renderTable(keys) {
+
+        tbody.innerHTML = '';
+
+        if (!keys || keys.length === 0) {
+            emptyMsg.style.display = 'block';
+            return;
+        }
+
+        emptyMsg.style.display = 'none';
+
+        keys.forEach(key => {
+
+            const row = document.createElement('tr');
+
+            const statusClass =
+                key.active ? 'badge-active' : 'badge-revoked';
+
+            const statusText =
+                key.active ? '✅ Active' : '❌ Revoked';
+
+            const expires =
+                key.expiresAt
+                    ? new Date(key.expiresAt).toLocaleString()
+                    : 'Never';
+
+            row.innerHTML = `
+                <td class="mono">${key.id}</td>
+                <td><code>${key.maskedKey ?? ''}</code></td>
+                <td></td>
+                <td></td>
+                <td><span class="badge ${statusClass}">${statusText}</span></td>
+                <td>${expires}</td>
+                <td>${key.lastUsedAt
+                    ? new Date(key.lastUsedAt).toLocaleString()
+                    : '—'}</td>
+                <td>${key.createdAt
+                    ? new Date(key.createdAt).toLocaleString()
+                    : '—'}</td>
+                <td>
+                    ${key.active
+                        ? `<button class="btn btn-danger revoke-btn"
+                                   data-id="${key.id}">🗑️ Revoke</button>`
+                        : '—'}
+                </td>
+            `;
+
+            // Insert user-controlled text safely.
+            row.children[2].textContent = key.name ?? '';
+            row.children[3].textContent = key.userEmail ?? '';
+
+            tbody.appendChild(row);
+        });
+
+        document.querySelectorAll('.revoke-btn').forEach(btn => {
+
+            btn.addEventListener('click', function () {
+
+                const id = this.dataset.id;
+
+                if (!confirm('Are you sure you want to revoke this API key?')) {
+                    return;
+                }
+
+                fetch(`/admin/api-keys/${id}/revoke`, {
+                    method: 'POST',
+                    headers: {
+                        [csrfHeader]: csrfToken
+                    },
+                    credentials: 'same-origin'
+                })
+                    .then(response => {
+                        if (!response.ok) {
+                            throw new Error('HTTP ' + response.status);
+                        }
+                        return response.text();
+                    })
+                    .then(msg => {
+                        alert(msg);
+                        fetchKeys();
+                    })
+                    .catch(err => {
+                        alert('Error revoking key: ' + err.message);
+                    });
             });
+        });
+    }
+
+    // Display newly generated API key
+    function showModal(fullKey, name) {
+
+        if (!fullKey) {
+            throw new Error('No plaintext API key was provided.');
         }
 
-        function showModal(fullKey, name) {
-            keyDisplay.textContent = fullKey;
-            keyNameDisplay.textContent = name || 'Unnamed';
-            modal.classList.add('show');
-            pendingKey = fullKey;
-            const btn = document.getElementById('copyKeyBtn');
-            btn.textContent = '📋 Copy Key';
-            btn.className = 'copy-btn';
+        keyDisplay.textContent = fullKey;
+        keyNameDisplay.textContent = name || 'Unnamed';
+
+        pendingKey = fullKey;
+
+        const btn = document.getElementById('copyKeyBtn');
+
+        btn.textContent = '📋 Copy Key';
+        btn.className = 'copy-btn';
+
+        modal.classList.add('show');
+    }
+
+    // Close modal
+    window.closeModal = function () {
+
+        modal.classList.remove('show');
+
+        // Clear the in-memory secret after the modal is closed.
+        pendingKey = null;
+        keyDisplay.textContent = '';
+    };
+
+    // Copy API key
+    window.copyKey = function () {
+
+        if (!pendingKey) {
+            alert('There is no API key available to copy.');
+            return;
         }
 
-        window.closeModal = function() { modal.classList.remove('show'); };
+        const btn = document.getElementById('copyKeyBtn');
 
-        window.copyKey = function() {
-            if (!pendingKey) return;
-            const btn = document.getElementById('copyKeyBtn');
-            const done = () => {
-                btn.textContent = '✅ Copied!';
-                btn.className = 'copy-btn copied';
-            };
-            if (navigator.clipboard?.writeText) {
-                navigator.clipboard.writeText(pendingKey).then(done).catch(() => fallbackCopy(pendingKey, done));
-            } else {
-                fallbackCopy(pendingKey, done);
-            }
+        const done = () => {
+            btn.textContent = '✅ Copied!';
+            btn.className = 'copy-btn copied';
         };
 
-        function fallbackCopy(text, callback) {
-            const ta = document.createElement('textarea');
-            ta.value = text;
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand('copy');
-            document.body.removeChild(ta);
-            callback();
+        if (navigator.clipboard?.writeText) {
+
+            navigator.clipboard.writeText(pendingKey)
+                .then(done)
+                .catch(() => fallbackCopy(pendingKey, done));
+
+        } else {
+            fallbackCopy(pendingKey, done);
         }
+    };
 
-        modal.addEventListener('click', function(e) { if (e.target === this) closeModal(); });
+    // Clipboard fallback
+    function fallbackCopy(text, callback) {
 
-        document.querySelectorAll('.tab-btn').forEach(btn => {
-            btn.addEventListener('click', function() {
-                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-                this.classList.add('active');
-                currentFilter = this.dataset.filter;
-                fetchKeys();
+        const textarea = document.createElement('textarea');
+
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+
+        document.body.appendChild(textarea);
+
+        textarea.select();
+
+        const successful = document.execCommand('copy');
+
+        document.body.removeChild(textarea);
+
+        if (successful) {
+            callback();
+        } else {
+            alert('Unable to copy automatically. Please select and copy the key manually.');
+        }
+    }
+
+    // Close modal when clicking outside
+    modal.addEventListener('click', function (event) {
+
+        if (event.target === this) {
+            closeModal();
+        }
+    });
+
+    // Tab filtering
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+
+        btn.addEventListener('click', function () {
+
+            document.querySelectorAll('.tab-btn').forEach(button => {
+                button.classList.remove('active');
             });
-        });
 
-        function doSearch() { currentSearch = searchInput.value; fetchKeys(); }
-        document.getElementById('searchBtn').addEventListener('click', doSearch);
-        searchInput.addEventListener('keypress', function(e) {
-            if (e.key === 'Enter') { e.preventDefault(); doSearch(); }
-        });
-        document.getElementById('clearSearchBtn').addEventListener('click', function() {
-            searchInput.value = ''; currentSearch = ''; fetchKeys();
-        });
+            this.classList.add('active');
 
-        document.getElementById('generateForm').addEventListener('submit', function(e) {
-            e.preventDefault();
-            const name = document.getElementById('keyName').value.trim();
-            if (!name) { alert('Please enter a name for the key.'); return; }
-            fetch('/admin/api-keys/generate?name=' + encodeURIComponent(name), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' }
-            })
-            .then(response => response.json())
-            .then(data => {
-                showModal(data.keyValue, data.name);
-                document.getElementById('keyName').value = '';
-                fetchKeys();
-            })
-            .catch(err => alert('Error generating key: ' + err.message));
-        });
+            currentFilter = this.dataset.filter;
 
+            fetchKeys();
+        });
+    });
+
+    // Search
+    function doSearch() {
+        currentSearch = searchInput.value;
         fetchKeys();
-    })();
+    }
+
+    document.getElementById('searchBtn')
+        .addEventListener('click', doSearch);
+
+    searchInput.addEventListener('keypress', function (event) {
+
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            doSearch();
+        }
+    });
+
+    document.getElementById('clearSearchBtn')
+        .addEventListener('click', function () {
+
+            searchInput.value = '';
+            currentSearch = '';
+
+            fetchKeys();
+        });
+
+    // Generate API key
+    document.getElementById('generateForm')
+        .addEventListener('submit', function (event) {
+
+            event.preventDefault();
+
+            const name =
+                document.getElementById('keyName').value.trim();
+
+            if (!name) {
+                alert('Please enter a name for the key.');
+                return;
+            }
+
+            const generateButton =
+                this.querySelector('button[type="submit"]');
+
+            generateButton.disabled = true;
+            generateButton.textContent = 'Generating...';
+
+            fetch(
+                '/admin/api-keys/generate?name=' +
+                encodeURIComponent(name),
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        [csrfHeader]: csrfToken
+                    },
+                    credentials: 'same-origin'
+                }
+            )
+                .then(response => {
+
+                    if (!response.ok) {
+                        throw new Error('HTTP ' + response.status);
+                    }
+
+                    return response.json();
+                })
+                .then(data => {
+
+                    /*
+                     * IMPORTANT:
+                     * ApiKeyResponse exposes getPlaintext().
+                     * Jackson therefore returns the JSON property:
+                     *
+                     * data.plaintext
+                     *
+                     * It does NOT return data.fullKey.
+                     */
+
+                    if (!data.plaintext) {
+                        throw new Error(
+                            'The server did not return the plaintext API key. ' +
+                            'Check the ApiKeyResponse plaintext field.'
+                        );
+                    }
+
+                    showModal(data.plaintext, data.name);
+
+                    document.getElementById('keyName').value = '';
+
+                    fetchKeys();
+                })
+                .catch(err => {
+
+                    console.error('Error generating API key:', err);
+
+                    alert(
+                        'Error generating key: ' + err.message
+                    );
+                })
+                .finally(() => {
+
+                    generateButton.disabled = false;
+                    generateButton.textContent = '✨ Generate New Key';
+                });
+        });
+
+    // Initial load
+    fetchKeys();
+
+})();
 </script>
+
 </body>
 </html>

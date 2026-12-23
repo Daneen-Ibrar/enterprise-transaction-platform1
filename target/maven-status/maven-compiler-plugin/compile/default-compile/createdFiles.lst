@@ -16,6 +16,7 @@ com/enterprise/job/JobRepository.class
 com/enterprise/invoice/InvoiceMessage.class
 com/enterprise/invoice/InvoicePdfService.class
 com/enterprise/api/ReportingController.class
+com/enterprise/reconciliation/realtime/ReconciliationStreamPublisher.class
 com/enterprise/security/RateLimitService$RateLimitType.class
 com/enterprise/config/PasswordEncoderConfig.class
 com/enterprise/reliability/RetryPolicy.class
@@ -47,6 +48,7 @@ com/enterprise/signup/SignupRequest$Status.class
 com/enterprise/invoice/ApprovalRule.class
 com/enterprise/subscription/SubscriptionService.class
 com/enterprise/reminder/ReminderScheduler.class
+com/enterprise/health/TenantFilterHealthIndicator.class
 com/enterprise/api/AdminApiKeyMonitorController$ApiKeyStatus.class
 com/enterprise/notification/EmailService.class
 com/enterprise/security/AuthenticationFailureHandler.class
@@ -104,6 +106,7 @@ com/enterprise/api/SubscriptionController.class
 com/enterprise/invoice/PrivateMessageRepository.class
 com/enterprise/audit/AuditDiffService$DiffEntry.class
 com/enterprise/invoice/PrivateMessage.class
+com/enterprise/reconciliation/realtime/RealtimeReconciliationProperties.class
 com/enterprise/api/AdminFeatureController.class
 com/enterprise/security/PasswordResetToken.class
 com/enterprise/api/AdminRefundRuleController.class
@@ -123,10 +126,12 @@ com/enterprise/subscription/SubscriptionPlan$BillingPeriod.class
 com/enterprise/api/ReportHistoryController.class
 com/enterprise/api/DashboardController.class
 com/enterprise/reliability/RecoveryService.class
+com/enterprise/reconciliation/realtime/RealtimeReconciliationProcessor$1.class
 com/enterprise/invoice/RecurringScheduleService$1.class
 com/enterprise/identity/UserRepository.class
 com/enterprise/scheduler/ReportScheduler.class
 com/enterprise/api/AdminReliabilityDashboardController.class
+com/enterprise/config/ExplicitAuthenticationConfig.class
 com/enterprise/api/WooCommerceController.class
 com/enterprise/invoice/Invoice.class
 com/enterprise/simulator/SimulatorService$SimulatorResult.class
@@ -151,9 +156,11 @@ com/enterprise/api/AdminActivityController.class
 com/enterprise/security/PasswordResetTokenRepository.class
 com/enterprise/identity/RolePermissionService.class
 com/enterprise/identity/RoleRepository.class
+com/enterprise/api/AdminTenantApiController.class
 com/enterprise/invoice/SuspicionService.class
 com/enterprise/reconciliation/ReconciliationDetail.class
 com/enterprise/api/AdminApiKeyMonitorController.class
+com/enterprise/config/PasswordMatchDiagnostic.class
 com/enterprise/ratelimit/RateLimitConfig.class
 com/enterprise/aop/TenantFilterDefinition.class
 com/enterprise/identity/TestUserInitializer.class
@@ -172,6 +179,7 @@ com/enterprise/subscription/PaymentRetry$RetryStatus.class
 com/enterprise/idempotency/IdempotencyKey.class
 com/enterprise/transaction/PaymentRequest.class
 com/enterprise/audit/RuleAudit.class
+com/enterprise/reconciliation/realtime/RealtimeReconciliationListener.class
 com/enterprise/xero/service/XeroOAuthService.class
 com/enterprise/config/CacheConfig.class
 com/enterprise/config/SecurityConfig.class
@@ -181,9 +189,11 @@ com/enterprise/signup/SignupService.class
 com/enterprise/api/GlobalExceptionHandler.class
 com/enterprise/job/Job.class
 com/enterprise/api/ExecutiveReportController.class
+com/enterprise/reconciliation/ReconciliationCheckResult.class
 com/enterprise/controller/xero/XeroController.class
 com/enterprise/transaction/TransactionRepository.class
 com/enterprise/reconciliation/ReconciliationSummaryScheduler.class
+com/enterprise/api/AdminDlqApiController.class
 com/enterprise/api/PasswordResetController.class
 com/enterprise/audit/AuditEventDTO.class
 com/enterprise/api/AdminReliabilityController.class
@@ -192,7 +202,9 @@ com/enterprise/api/ErrorResponse.class
 com/enterprise/dispute/DisputeReason.class
 com/enterprise/subscription/SubscriptionRequest.class
 com/enterprise/audit/AuditEvent.class
+com/enterprise/reconciliation/ReconciliationSource.class
 com/enterprise/security/LoginAttemptService.class
+com/enterprise/config/MdcKeys.class
 com/enterprise/api/AccountPasswordController.class
 com/enterprise/ratelimit/RateLimitViolation.class
 com/enterprise/security/BackupCodeRepository.class
@@ -253,6 +265,7 @@ com/enterprise/invoice/InvoiceMessageService.class
 com/enterprise/config/AppConfig.class
 com/enterprise/api/CurrencyControllerAdvice.class
 com/enterprise/reporting/GeneratedReport.class
+com/enterprise/reconciliation/realtime/RealtimeReconciliationHealthIndicator.class
 com/enterprise/xero/service/XeroInvoiceService.class
 com/enterprise/money/Money.class
 com/enterprise/dispute/DisputeScheduler.class
@@ -265,13 +278,16 @@ com/enterprise/api/AdminSuspicionController$RuleDto.class
 com/enterprise/api/GlobalControllerAdvice.class
 com/enterprise/security/PasswordService.class
 com/enterprise/subscription/SubscriptionUsageService.class
+com/enterprise/apikey/ApiKeyService$GeneratedApiKey.class
 com/enterprise/currency/ExchangeRateRepository.class
 com/enterprise/subscription/CustomerSubscription.class
 com/enterprise/xero/entity/XeroToken.class
 com/enterprise/refund/RefundService$RefundEligibility.class
 com/enterprise/reliability/RetryPolicyRepository.class
+com/enterprise/reconciliation/realtime/RealtimeReconciliationProcessor.class
 com/enterprise/audit/RuleAuditRepository.class
 com/enterprise/currency/CurrencySymbols.class
+com/enterprise/reconciliation/ReconciliationCheckResult$Outcome.class
 com/enterprise/api/ReportConfigController.class
 com/enterprise/notification/StubEmailService.class
 com/enterprise/reporting/CustomerStatementService.class
@@ -284,6 +300,7 @@ com/enterprise/audit/UserActivityLogService.class
 com/enterprise/invoice/InvoiceMessageRepository.class
 com/enterprise/api/AdminBulkViewController.class
 com/enterprise/reliability/CircuitBreakerStateRepository.class
+com/enterprise/api/AdminFeatureApiController.class
 com/enterprise/tenant/TenantRepository.class
 com/enterprise/api/SignupController.class
 com/enterprise/api/ExportController.class
@@ -292,6 +309,7 @@ com/enterprise/api/v1/PaymentErrorCodes.class
 com/enterprise/security/LogoutSuccessHandler.class
 com/enterprise/dispute/DisputeService.class
 com/enterprise/subscription/SubscriptionEventRepository.class
+com/enterprise/reconciliation/realtime/RealtimeReconciliationConfig.class
 com/enterprise/security/RateLimitService.class
 com/enterprise/transaction/PaymentResponse.class
 com/enterprise/reporting/GeneratedReportRepository.class
@@ -310,6 +328,7 @@ com/enterprise/tax/TaxRuleRepository.class
 com/enterprise/identity/Role.class
 com/enterprise/notification/EmailLog.class
 com/enterprise/api/MerchantSubscriptionController.class
+com/enterprise/api/AdminPlanApiController.class
 com/enterprise/feature/FeatureFlagService.class
 com/enterprise/reliability/DlqScheduler.class
 com/enterprise/signup/SignupService$SignupResult.class
@@ -335,10 +354,13 @@ com/enterprise/refund/RefundRule.class
 com/enterprise/reporting/ReportConfigRepository.class
 com/enterprise/ratelimit/RateLimitConfigRepository.class
 com/enterprise/xero/repository/XeroTokenRepository.class
+com/enterprise/reconciliation/realtime/ReconciliationStreamConsumer.class
 com/enterprise/xero/initializer/XeroStartupCheck.class
+com/enterprise/metrics/PrometheusMetricsService.class
 com/enterprise/api/AdminLockController.class
 com/enterprise/api/AdminUserController.class
 com/enterprise/dispute/DisputeRepository.class
+com/enterprise/security/MdcContextFilter.class
 com/enterprise/audit/RuleAuditService.class
 com/enterprise/TransactionPlatformApplication.class
 com/enterprise/security/ApiKeyAuthenticationFilter.class

@@ -16,6 +16,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
 import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -28,18 +29,6 @@ import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
 
-/**
- * Security configuration.
- *
- * Note: PasswordEncoder is NOT defined here — it lives in PasswordEncoderConfig
- * to avoid a bean-construction cycle:
- *
- *   SecurityConfig → ApiKeyAuthenticationFilter → ApiKeyService → PasswordEncoder
- *
- * If PasswordEncoder is defined in this class, ApiKeyService can't be constructed
- * without SecurityConfig, which can't be constructed without ApiKeyService.
- * Moving the encoder to its own config makes it a leaf bean.
- */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity(prePostEnabled = true)
@@ -75,10 +64,6 @@ public class SecurityConfig {
         this.environment = environment;
     }
 
-    // ============================================================
-    // API chain — stateless, JSON only, CSRF disabled (correct for
-    // token/auth-header clients; there is no cookie-based session).
-    // ============================================================
     @Bean
     @Order(1)
     public SecurityFilterChain apiFilterChain(HttpSecurity http) throws Exception {
@@ -99,12 +84,10 @@ public class SecurityConfig {
         return http.build();
     }
 
-    // ============================================================
-    // UI chain — server-rendered Thymeleaf, CSRF enabled for all HTML.
-    // ============================================================
     @Bean
     @Order(2)
-    public SecurityFilterChain uiFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain uiFilterChain(HttpSecurity http,
+                                             DaoAuthenticationProvider daoAuthenticationProvider) throws Exception {
         CsrfTokenRequestAttributeHandler csrfRequestHandler = new CsrfTokenRequestAttributeHandler();
         csrfRequestHandler.setCsrfRequestAttributeName("_csrf");
 
@@ -147,45 +130,28 @@ public class SecurityConfig {
             )
             .csrf(csrf -> csrf
                 .csrfTokenRequestHandler(csrfRequestHandler)
-                // Only /api/** is exempt (that's the stateless chain).
-                // No HTML path may skip CSRF.
                 .ignoringRequestMatchers("/api/**")
             )
+            // ✅ THIS is the fix — register our DaoAuthenticationProvider directly with the chain
+            .authenticationProvider(daoAuthenticationProvider)
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
-                    "/",
-                    "/pricing",
-                    "/signup",
-                    "/signup/**",
-                    "/login",
-                    "/forgot-password",
-                    "/reset-password",
-                    "/css/**",
-                    "/js/**",
-                    "/images/**",
-                    "/fonts/**",
-                    "/favicon.ico",
-                    "/webjars/**",
-                    "/error"
+                    "/", "/pricing", "/signup", "/signup/**",
+                    "/login", "/forgot-password", "/reset-password",
+                    "/css/**", "/js/**", "/images/**", "/fonts/**",
+                    "/favicon.ico", "/webjars/**", "/error"
                 ).permitAll()
                 .requestMatchers(
-                    "/health/**",
-                    "/2fa/**",
-                    "/swagger-ui/**",
-                    "/v3/api-docs/**",
-                    "/actuator/health",
-                    "/actuator/info",
-                    "/actuator/metrics",
-                    "/actuator/prometheus",
+                    "/health/**", "/2fa/**", "/swagger-ui/**", "/v3/api-docs/**",
+                    "/actuator/health", "/actuator/info",
+                    "/actuator/metrics", "/actuator/prometheus",
                     "/notifications/stream"
                 ).permitAll()
-                // /pay/** requires authentication — previously permitAll
-                // allowed anyone to attempt payments on any invoice.
-                // /test/email removed — was an open email relay.
                 .anyRequest().authenticated()
             )
             .formLogin(form -> form
                 .loginPage("/login")
+                .loginProcessingUrl("/login")
                 .successHandler(customAuthenticationSuccessHandler)
                 .failureHandler(authenticationFailureHandler)
                 .permitAll()
@@ -210,11 +176,6 @@ public class SecurityConfig {
 
         return http.build();
     }
-
-    // ============================================================
-    // ⚠️ passwordEncoder() has been MOVED to PasswordEncoderConfig.
-    //    Do not re-add it here — that recreates the bean cycle.
-    // ============================================================
 
     @Bean
     public SecurityContextRepository securityContextRepository() {

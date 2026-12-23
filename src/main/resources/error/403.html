@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Access Denied · PayFlow</title>
+    <style>
+        body { font-family: -apple-system, system-ui, sans-serif; background: #f0f4f8;
+               display: flex; align-items: center; justify-content: center;
+               min-height: 100vh; margin: 0; color: #0f172a; }
+        .card { background: white; padding: 40px 48px; border-radius: 16px;
+                box-shadow: 0 12px 32px rgba(11,26,51,0.08); max-width: 480px;
+                text-align: center; }
+        h1 { font-size: 1.5rem; font-weight: 500; margin: 0 0 12px; }
+        p { color: #64748b; line-height: 1.6; margin: 0 0 24px; }
+        a { display: inline-block; padding: 10px 24px;
+            background: linear-gradient(135deg, #0b1a33, #1a3a6e);
+            color: white; border-radius: 10px; text-decoration: none;
+            font-weight: 500; }
+        .emoji { font-size: 3rem; margin-bottom: 12px; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <div class="emoji">🔒</div>
+    <h1>Access Denied</h1>
+    <p>
+        This page requires administrator access.
+        If you believe you should have access, contact your workspace administrator.
+    </p>
+    <a href="/dashboard">Back to Dashboard</a>
+</div>
+</body>
+</html>

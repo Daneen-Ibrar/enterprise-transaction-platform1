@@ -21,7 +21,6 @@
             -moz-osx-font-smoothing: grayscale;
             letter-spacing: -0.011em;
         }
-        /* Lexend Deca base weight is light & airy */
         body, p, span, div, a, li, label, input, select, button, textarea, td, th {
             font-weight: 300;
             font-family: 'Lexend Deca', -apple-system, system-ui, sans-serif;
@@ -51,11 +50,15 @@
     </div>
 
     <!-- ====== IMPERSONATION BANNER ====== -->
+    <!-- ✅ FIXED: POST form with CSRF token instead of GET <a> link -->
     <div th:if="${session.ORIGINAL_AUTH != null}" style="background:#fffbeb; border:1px solid #fcd34d; padding:16px 20px; border-radius:12px; margin-bottom:16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
         <span style="font-size:0.875rem; font-weight:400; display:flex; align-items:center; gap:8px;">
             <span style="font-size:1.25rem;">⚠️</span> Impersonating <strong th:text="${username}" style="color:#92400e; font-weight:500;">user</strong>
         </span>
-        <a href="/admin/users/exit-impersonation" style="background:#d97706; color:white; padding:10px 20px; border-radius:12px; font-size:0.875rem; font-weight:400; text-decoration:none; box-shadow:0 4px 12px rgba(217,119,6,0.3);">Stop Impersonating</a>
+        <form th:action="@{/admin/users/exit-impersonation}" method="post" style="margin: 0;">
+            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+            <button type="submit" style="background:#d97706; color:white; padding:10px 20px; border-radius:12px; font-size:0.875rem; font-weight:400; border:none; cursor:pointer; box-shadow:0 4px 12px rgba(217,119,6,0.3); font-family:inherit;">Stop Impersonating</button>
+        </form>
     </div>
 
     <!-- ====== HERO HEADER ====== -->
@@ -119,6 +122,7 @@
                 <a href="/admin/xero/setup" style="padding:8px 16px; border-radius:12px; background:#f1f5f9; color:#475569; font-weight:400; font-size:0.8125rem; text-decoration:none; display:flex; align-items:center; gap:6px;">⚙️ Setup</a>
                 <a href="/admin/xero" style="padding:8px 16px; border-radius:12px; background:#4f46e5; color:white; font-weight:400; font-size:0.8125rem; text-decoration:none; box-shadow:0 4px 12px rgba(79,70,229,0.25); display:flex; align-items:center; gap:6px;">📊 Dashboard</a>
                 <form th:action="@{/admin/xero/sync}" method="post" style="display:inline;" th:if="${xeroConnected}">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
                     <button type="submit" style="padding:8px 16px; border-radius:12px; background:#10b981; color:white; font-weight:400; font-size:0.8125rem; border:none; cursor:pointer; box-shadow:0 4px 12px rgba(16,185,129,0.25); display:flex; align-items:center; gap:6px;">🔄 Sync</button>
                 </form>
             </div>
@@ -160,8 +164,8 @@
                 <span style="font-size:1.5rem;">✅</span>
                 <span style="font-size:0.7rem; font-weight:300; opacity:0.85;">+18%</span>
             </div>
-            <div style="font-size:2rem; font-weight:500; margin-top:8px;" th:text="${reconciled}">0</div>
-            <div style="font-size:0.8125rem; font-weight:300; opacity:0.9;">Reconciliations</div>
+            <div style="font-size:2rem; font-weight:500; margin-top:8px;" th:text="${reconciliationRuns != null ? reconciliationRuns : (reconciled != null ? reconciled : 0)}">0</div>
+            <div style="font-size:0.8125rem; font-weight:300; opacity:0.9;">Reconciliation Runs</div>
         </div>
     </div>
 
@@ -295,8 +299,7 @@
             <span>⚡</span> Quick Actions
         </h2>
         <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(180px,1fr)); gap:8px;">
-            <!-- FIXED: hasAnyRole instead of hasRole with two args -->
-             <a href="/account/plan" style="padding:10px 16px; border:1px solid #e2e8f0; background:white; color:#1e293b; border-radius:12px; font-weight:300; font-size:0.8125rem; text-decoration:none; display:flex; align-items:center; gap:6px;">💳 My Plan & Subscription</a>
+            <a href="/account/plan" style="padding:10px 16px; border:1px solid #e2e8f0; background:white; color:#1e293b; border-radius:12px; font-weight:300; font-size:0.8125rem; text-decoration:none; display:flex; align-items:center; gap:6px;">💳 My Plan & Subscription</a>
             <a sec:authorize="hasAnyRole('SUPER_ADMIN', 'ADMIN')" href="/admin/signups" style="padding:10px 16px; border:1px solid #e2e8f0; background:white; color:#1e293b; border-radius:12px; font-weight:300; font-size:0.8125rem; text-decoration:none; display:flex; align-items:center; gap:6px;">📬 Signup Queue</a>
             <a href="/account/password" style="padding:10px 16px; border:1px solid #e2e8f0; background:white; color:#1e293b; border-radius:12px; font-weight:300; font-size:0.8125rem; text-decoration:none; display:flex; align-items:center; gap:6px;">🔐 Change Password</a>
             <a sec:authorize="hasRole('MERCHANT')" href="#" onclick="alert('Payment link: '+window.location.origin+'/pay/1')" style="padding:10px 16px; border:1px solid #e2e8f0; background:white; color:#1e293b; border-radius:12px; font-weight:300; font-size:0.8125rem; text-decoration:none; display:flex; align-items:center; gap:6px;">🔗 Share Payment Link</a>
@@ -338,7 +341,13 @@
             <a sec:authorize="hasRole('ADMIN')" href="/admin/bulk" style="padding:10px 16px; border:1px solid #e2e8f0; background:white; color:#1e293b; border-radius:12px; font-weight:300; font-size:0.8125rem; text-decoration:none; display:flex; align-items:center; gap:6px;">⚡ Bulk Actions</a>
             <a sec:authorize="hasRole('ADMIN')" href="/admin/xero/setup" style="padding:10px 16px; border:1px solid #e2e8f0; background:white; color:#1e293b; border-radius:12px; font-weight:300; font-size:0.8125rem; text-decoration:none; display:flex; align-items:center; gap:6px;">📊 Xero Setup</a>
             <a sec:authorize="hasRole('ADMIN')" href="/admin/xero" style="padding:10px 16px; border:1px solid #e2e8f0; background:white; color:#1e293b; border-radius:12px; font-weight:300; font-size:0.8125rem; text-decoration:none; display:flex; align-items:center; gap:6px;">📊 Xero Dashboard</a>
-            <a sec:authorize="hasRole('ROLE_PREVIOUS_ADMIN')" href="/admin/users/exit-impersonation" style="padding:10px 16px; border:1px solid #e2e8f0; background:white; color:#1e293b; border-radius:12px; font-weight:300; font-size:0.8125rem; text-decoration:none; display:flex; align-items:center; gap:6px;">🔙 Exit Impersonation</a>
+
+            <!-- ✅ FIXED: Exit impersonation is now a POST form with CSRF,
+                 rendered as a button that looks like the other quick actions. -->
+            <form sec:authorize="hasRole('PREVIOUS_ADMIN')" th:action="@{/admin/users/exit-impersonation}" method="post" style="margin:0;">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                <button type="submit" style="padding:10px 16px; border:1px solid #fcd34d; background:#fffbeb; color:#92400e; border-radius:12px; font-weight:400; font-size:0.8125rem; cursor:pointer; display:flex; align-items:center; gap:6px; width:100%; text-align:left; font-family:inherit;">🔙 Exit Impersonation</button>
+            </form>
         </div>
     </div>
 
@@ -348,6 +357,7 @@
         <a th:href="@{/admin/reports/export/pdf(startDate=${startDate}, endDate=${endDate})}" style="padding:10px 20px; border-radius:12px; background:#e11d48; color:white; font-weight:400; font-size:0.8125rem; text-decoration:none; box-shadow:0 4px 12px rgba(225,29,72,0.25); display:flex; align-items:center; gap:8px;">⬇ PDF</a>
         <a th:href="@{/admin/reports/export/excel(startDate=${startDate}, endDate=${endDate})}" style="padding:10px 20px; border-radius:12px; background:#4f46e5; color:white; font-weight:400; font-size:0.8125rem; text-decoration:none; box-shadow:0 4px 12px rgba(79,70,229,0.25); display:flex; align-items:center; gap:8px;">⬇ Excel</a>
         <form method="post" th:action="@{/logout}" style="display:inline; margin-left:auto;">
+            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
             <button type="submit" style="padding:10px 24px; border-radius:12px; background:#e2e8f0; color:#475569; font-weight:400; font-size:0.8125rem; border:none; cursor:pointer; display:flex; align-items:center; gap:8px;">🚪 Logout</button>
         </form>
     </div>

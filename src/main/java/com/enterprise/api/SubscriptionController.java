@@ -20,15 +20,14 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.util.List;
 
 /**
- * Platform-subscription self-service (change plan, cancel, resume).
+ * Platform-subscription self-service.
  *
- * ✅ SECURITY: previously @PreAuthorize("isAuthenticated()") — any tenant user
- * could cancel or change the tenant's platform plan. Now restricted to
- * MERCHANT_ADMIN / SUPER_ADMIN.
+ * - Viewing is open to any authenticated user in the tenant.
+ * - Changing, cancelling, or resuming requires MERCHANT_ADMIN or SUPER_ADMIN.
  */
 @Controller
 @RequestMapping("/account/plan")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MERCHANT_ADMIN')")
+@PreAuthorize("isAuthenticated()")
 public class SubscriptionController {
 
     private static final Logger log = LoggerFactory.getLogger(SubscriptionController.class);
@@ -55,6 +54,14 @@ public class SubscriptionController {
                 .orElseThrow(() -> new IllegalStateException("Tenant not found"));
     }
 
+    private boolean canManagePlan(AppUser user) {
+        return user.getRoles().stream().anyMatch(r ->
+                "SUPER_ADMIN".equals(r.getName()) || "MERCHANT_ADMIN".equals(r.getName()));
+    }
+
+    // ============================================================
+    // VIEW — anyone authenticated can see the plan
+    // ============================================================
     @GetMapping
     public String viewPlan(Model model, Authentication auth) {
         AppUser user = currentUser(auth);
@@ -70,10 +77,15 @@ public class SubscriptionController {
         model.addAttribute("plans", allPlans);
         model.addAttribute("payments", payments);
         model.addAttribute("events", events);
+        model.addAttribute("canManagePlan", canManagePlan(user));  // ← template uses this to hide buttons
         return "account/plan";
     }
 
+    // ============================================================
+    // MUTATIONS — admin only
+    // ============================================================
     @PostMapping("/change")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MERCHANT_ADMIN')")
     public String changePlan(@RequestParam String planCode,
                              Authentication auth,
                              RedirectAttributes redirect) {
@@ -89,6 +101,7 @@ public class SubscriptionController {
     }
 
     @PostMapping("/cancel")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MERCHANT_ADMIN')")
     public String cancel(Authentication auth, RedirectAttributes redirect) {
         try {
             AppUser user = currentUser(auth);
@@ -102,6 +115,7 @@ public class SubscriptionController {
     }
 
     @PostMapping("/resume")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MERCHANT_ADMIN')")
     public String resume(Authentication auth, RedirectAttributes redirect) {
         try {
             AppUser user = currentUser(auth);

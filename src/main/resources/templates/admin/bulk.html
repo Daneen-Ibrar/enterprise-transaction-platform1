@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Bulk Actions · PayFlow</title>
+    <!-- CSRF tokens for JS fetch calls -->
+    <meta name="_csrf" th:content="${_csrf.token}" />
+    <meta name="_csrf_header" th:content="${_csrf.headerName}" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lexend+Deca:wght@100..900&display=swap" rel="stylesheet">
@@ -136,6 +139,10 @@
             accent-color: #2d6bb8;
             cursor: pointer;
         }
+        .data-table input[type="checkbox"]:disabled {
+            cursor: not-allowed;
+            opacity: 0.4;
+        }
 
         .risk-badge {
             display: inline-block;
@@ -150,6 +157,18 @@
         .risk-yellow { background: #fef3c7; color: #92400e; }
         .risk-red { background: #fee2e2; color: #991b1b; }
         .risk-default { background: #f1f5f9; color: #64748b; }
+
+        .type-badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 9999px;
+            font-size: 0.65rem;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .type-invoice { background: #e0e7ff; color: #3730a3; }
+        .type-subscription { background: #fef3c7; color: #92400e; }
 
         .card-actions {
             display: flex;
@@ -195,7 +214,6 @@
         }
         .btn-refund:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(245,158,11,0.3); }
 
-        /* Progress */
         .progress-card {
             background: white;
             border-radius: 16px;
@@ -343,15 +361,27 @@
                         <th>Invoice</th>
                         <th>Amount</th>
                         <th>Currency</th>
+                        <th>Type</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr th:each="tx : ${settledTransactions}">
-                        <td><input type="checkbox" class="transaction-checkbox" th:value="${tx.id}"/></td>
+                        <td>
+                            <input type="checkbox" class="transaction-checkbox"
+                                   th:value="${tx.id}"
+                                   th:disabled="${tx.transactionType == 'PLATFORM_SUBSCRIPTION'}"
+                                   th:title="${tx.transactionType == 'PLATFORM_SUBSCRIPTION' ? 'Platform subscription charges cannot be refunded via this page' : ''}"/>
+                        </td>
                         <td class="mono" th:text="${tx.id}">1</td>
                         <td class="mono" th:text="${tx.invoiceId}">100</td>
                         <td class="mono" th:text="${tx.amount}">100.00</td>
                         <td th:text="${tx.currency}">GBP</td>
+                        <td>
+                            <span th:if="${tx.transactionType == 'PLATFORM_SUBSCRIPTION'}"
+                                  class="type-badge type-subscription">Subscription</span>
+                            <span th:unless="${tx.transactionType == 'PLATFORM_SUBSCRIPTION'}"
+                                  class="type-badge type-invoice">Invoice</span>
+                        </td>
                     </tr>
                 </tbody>
             </table>
@@ -373,6 +403,16 @@
 </div>
 
 <script>
+    // Read CSRF token + header name from meta tags
+    function getCsrf() {
+        const tokenMeta = document.querySelector('meta[name="_csrf"]');
+        const headerMeta = document.querySelector('meta[name="_csrf_header"]');
+        return {
+            token: tokenMeta ? tokenMeta.content : '',
+            header: headerMeta ? headerMeta.content : 'X-CSRF-TOKEN'
+        };
+    }
+
     let currentJobId = null;
     let pollingInterval = null;
 
@@ -381,13 +421,15 @@
         const selectAllId = type === 'invoice' ? 'selectAllInvoices' : 'selectAllTransactions';
         const checkboxes = document.querySelectorAll(selector);
         const selectAll = document.getElementById(selectAllId);
-        checkboxes.forEach(cb => cb.checked = selectAll.checked);
+        checkboxes.forEach(cb => {
+            if (!cb.disabled) cb.checked = selectAll.checked;
+        });
     }
 
     function getSelectedIds(type) {
         const selector = type === 'invoice' ? '.invoice-checkbox' : '.transaction-checkbox';
         return Array.from(document.querySelectorAll(selector))
-            .filter(cb => cb.checked)
+            .filter(cb => cb.checked && !cb.disabled)
             .map(cb => parseInt(cb.value, 10));
     }
 
@@ -413,13 +455,21 @@
         document.getElementById('jobStatus').textContent = 'Submitting job...';
         document.getElementById('jobSummary').classList.remove('show');
 
+        const csrf = getCsrf();
+
         fetch(endpoint, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                [csrf.header]: csrf.token
+            },
             body: JSON.stringify(ids)
         })
-        .then(response => {
-            if (!response.ok) return response.text().then(text => { throw new Error(text); });
+        .then(async response => {
+            if (!response.ok) {
+                const text = await response.text();
+                throw new Error(`HTTP ${response.status}: ${text}`);
+            }
             return response.json();
         })
         .then(job => {

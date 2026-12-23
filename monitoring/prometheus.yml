@@ -1,0 +1,20 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: payflow-local
+    environment: local
+
+scrape_configs:
+  # Scrape the PayFlow app
+  - job_name: 'payflow'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['app:8080']
+        labels:
+          application: payflow
+
+  # Prometheus self-metrics (useful for debugging)
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']

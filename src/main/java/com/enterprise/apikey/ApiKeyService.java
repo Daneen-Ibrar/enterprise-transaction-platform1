@@ -28,15 +28,7 @@ public class ApiKeyService {
             "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
     private final ApiKeyRepository apiKeyRepository;
-
-    /**
-     * ✅ INJECTED from PasswordEncoderConfig — do NOT use `new BCryptPasswordEncoder()`
-     *    here. Instantiating directly was the original bug: it bypassed the bean
-     *    and made the ApiKeyService "own" an encoder that Spring didn't know about,
-     *    which then caused the bean-cycle if passwordEncoder moved into SecurityConfig.
-     */
     private final PasswordEncoder passwordEncoder;
-
     private final SecureRandom secureRandom = new SecureRandom();
 
     public ApiKeyService(ApiKeyRepository apiKeyRepository,
@@ -48,8 +40,23 @@ public class ApiKeyService {
     @Transactional
     public ApiKey generateApiKey(AppUser user, String name) {
         String fullKey = generateSecureKey();
-        String sha = sha256Hex(fullKey);
+        ApiKey apiKey = buildAndSaveApiKey(user, name, fullKey);
+        log.info("Generated API key {} for user {}", apiKey.getKeyPrefix(), user.getEmail());
+        return apiKey;
+    }
 
+    @Transactional
+    public GeneratedApiKey generateApiKeyWithPlaintext(AppUser user, String name) {
+        String fullKey = generateSecureKey();
+        ApiKey apiKey = buildAndSaveApiKey(user, name, fullKey);
+        log.info("Generated API key {} for user {}", apiKey.getKeyPrefix(), user.getEmail());
+        return new GeneratedApiKey(apiKey, fullKey);
+    }
+
+    public record GeneratedApiKey(ApiKey entity, String plaintext) {}
+
+    private ApiKey buildAndSaveApiKey(AppUser user, String name, String fullKey) {
+        String sha = sha256Hex(fullKey);
         ApiKey apiKey = new ApiKey();
         apiKey.setKeyValue(maskKey(fullKey));
         apiKey.setKeyHashSha256(sha);
@@ -59,10 +66,7 @@ public class ApiKeyService {
         apiKey.setUser(user);
         apiKey.setActive(true);
         apiKey.setTenantId(user.getTenantId());
-
-        ApiKey saved = apiKeyRepository.save(apiKey);
-        log.info("Generated API key {} for user {}", saved.getKeyPrefix(), user.getEmail());
-        return saved;
+        return apiKeyRepository.save(apiKey);
     }
 
     private static String maskKey(String fullKey) {
@@ -79,10 +83,6 @@ public class ApiKeyService {
         log.info("Revoked API key: {}", key.getKeyPrefix());
     }
 
-    /**
-     * ✅ Fast path: SHA-256 lookup → single BCrypt verify.
-     *    Previously iterated every active key with BCrypt (O(N) × 100ms).
-     */
     public Optional<ApiKey> validateKey(String rawKey) {
         if (rawKey == null || rawKey.isEmpty()) {
             return Optional.empty();
@@ -90,23 +90,14 @@ public class ApiKeyService {
         String sha = sha256Hex(rawKey);
         Optional<ApiKey> candidate = apiKeyRepository.findByKeyHashSha256Global(sha);
         if (candidate.isEmpty()) {
-            log.debug("API key not found by SHA-256");
             return Optional.empty();
         }
         ApiKey key = candidate.get();
-
-        // Secondary verification with BCrypt
         if (!passwordEncoder.matches(rawKey, key.getKeyHash())) {
-            log.warn("SHA-256 matched but BCrypt did not on key {}", key.getKeyPrefix());
             return Optional.empty();
         }
-
-        if (!key.isActive()) {
-            log.debug("API key is inactive: {}", key.getKeyPrefix());
-            return Optional.empty();
-        }
+        if (!key.isActive()) return Optional.empty();
         if (key.getExpiresAt() != null && key.getExpiresAt().isBefore(LocalDateTime.now())) {
-            log.debug("API key expired: {}", key.getKeyPrefix());
             return Optional.empty();
         }
         return Optional.of(key);

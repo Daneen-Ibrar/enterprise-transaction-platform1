@@ -37,11 +37,25 @@ public class AuthenticationFailureHandler extends SimpleUrlAuthenticationFailure
                                         HttpServletResponse response,
                                         AuthenticationException exception) throws IOException, ServletException {
         String username = request.getParameter("username");
-        log.info("❌ Authentication FAILURE for user: {}", username);
-        log.info("   Exception: {}", exception.getClass().getSimpleName());
+
+        // ✅ DIAGNOSTIC — full stack trace so we see WHY authentication failed
+        log.error("❌ Authentication FAILURE for username='{}', exception={}",
+                username, exception.getClass().getName(), exception);
+
+        // Print the root cause
+        Throwable cause = exception.getCause();
+        if (cause != null) {
+            log.error("   Cause: {} — {}", cause.getClass().getName(), cause.getMessage());
+        }
+
+        // Log submitted parameters (to catch encoding issues)
+        log.error("   Submitted username param: '{}'", request.getParameter("username"));
+        log.error("   Submitted password param length: {}",
+                request.getParameter("password") == null
+                        ? "null"
+                        : request.getParameter("password").length());
 
         if (username != null && !username.isEmpty()) {
-            // Log failure attempt
             userRepository.findByEmail(username).ifPresent(user -> {
                 activityLogService.logActivity(
                         user.getId(),
@@ -50,20 +64,7 @@ public class AuthenticationFailureHandler extends SimpleUrlAuthenticationFailure
                         request
                 );
             });
-
-            // Increment failed attempts and lock if needed
             loginAttemptService.loginFailed(username);
-
-            // Check if the account is now locked
-            userRepository.findByEmail(username).ifPresent(user -> {
-                if (user.isAccountLocked() && (user.getLockExpiry() == null ||
-                        user.getLockExpiry().isAfter(LocalDateTime.now()))) {
-                    setDefaultFailureUrl("/login?error=locked");
-                    log.info("🔒 Redirecting to /login?error=locked for user {}", username);
-                } else {
-                    setDefaultFailureUrl("/login?error");
-                }
-            });
         }
         super.onAuthenticationFailure(request, response, exception);
     }

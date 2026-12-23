@@ -3,6 +3,7 @@ package com.enterprise.feature;
 import com.enterprise.events.SuspicionEnabledEvent;
 import com.enterprise.tenant.TenantContext;
 import com.enterprise.xero.service.XeroOAuthService;
+import com.enterprise.metrics.PrometheusMetricsService; // Added
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.Cache;
@@ -28,15 +29,18 @@ public class FeatureFlagService {
     private final ApplicationEventPublisher eventPublisher;
     private final XeroOAuthService xeroOAuthService;
     private final CacheManager cacheManager;
+    private final PrometheusMetricsService metrics; // Added
 
     public FeatureFlagService(FeatureFlagRepository repository,
                               ApplicationEventPublisher eventPublisher,
                               XeroOAuthService xeroOAuthService,
-                              CacheManager cacheManager) {
+                              CacheManager cacheManager,
+                              PrometheusMetricsService metrics) {
         this.repository = repository;
         this.eventPublisher = eventPublisher;
         this.xeroOAuthService = xeroOAuthService;
         this.cacheManager = cacheManager;
+        this.metrics = metrics;
     }
 
     @Cacheable(value = "featureFlags", key = "#name + '_' + T(com.enterprise.tenant.TenantContext).getTenantId()")
@@ -48,22 +52,27 @@ public class FeatureFlagService {
         }
         if ("XERO_AUTO_SYNC".equals(name)) {
             try {
-                if (!xeroOAuthService.isConnected(tenantId)) return false;
+                if (!xeroOAuthService.isConnected(tenantId)) {
+                    metrics.recordFeatureFlagCheck(name, false);
+                    return false;
+                }
             } catch (Exception e) {
                 log.warn("Could not check Xero connection for tenant {}: {}", tenantId, e.getMessage());
+                metrics.recordFeatureFlagCheck(name, false);
                 return false;
             }
         }
-        return repository.findByNameAndTenantId(name, tenantId)
+        
+        boolean result = repository.findByNameAndTenantId(name, tenantId)
                 .map(FeatureFlag::isEnabled)
                 .orElse(false);
+                
+        // ✅ Record metric
+        metrics.recordFeatureFlagCheck(name, result);
+        
+        return result;
     }
 
-    /**
-     * Evicts the flag AFTER the transaction commits — prevents the
-     * stale-repopulation race where another thread reads the cache before
-     * we commit and puts the OLD value back.
-     */
     private void evictAfterCommit(String name, Long tenantId) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -87,7 +96,9 @@ public class FeatureFlagService {
                 @Override
                 public void afterCommit() {
                     Cache cache = cacheManager.getCache("featureFlags");
-                    if (cache != null) cache.clear();
+                    if (cache != null) {
+                        cache.clear();
+                    }
                 }
             });
         } else {
@@ -150,11 +161,6 @@ public class FeatureFlagService {
         evictAllAfterCommit();
     }
 
-    /**
-     * Provision defaults in the caller's transaction (REQUIRED) — required so
-     * that when called from SignupService immediately after creating a Tenant,
-     * the FK check on feature_flag.tenant_id can see the uncommitted tenant row.
-     */
     @Transactional(propagation = Propagation.REQUIRED)
     public void provisionDefaultsForTenant(Long tenantId) {
         log.info("🔧 Provisioning default feature flags for tenant {}", tenantId);

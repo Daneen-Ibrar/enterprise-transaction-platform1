@@ -40,6 +40,9 @@ public class AuthenticationIntegrationTest {
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("spring.data.redis.host", redis::getHost);
         registry.add("spring.data.redis.port", () -> redis.getMappedPort(6379));
+        registry.add("spring.session.jdbc.initialize-schema", () -> "always");
+        registry.add("spring.session.jdbc.schema",
+                () -> "classpath:org/springframework/session/jdbc/schema-postgresql.sql");
     }
 
     @Test
@@ -50,7 +53,6 @@ public class AuthenticationIntegrationTest {
 
     @Test
     void testAdminEndpointRequiresAuth() throws Exception {
-        // UI endpoints redirect to login page (302 Found)
         mockMvc.perform(get("/admin/reconciliation"))
                 .andExpect(status().isFound());
     }

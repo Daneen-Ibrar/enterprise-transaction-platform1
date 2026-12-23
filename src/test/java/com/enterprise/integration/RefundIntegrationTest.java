@@ -1,5 +1,7 @@
 package com.enterprise.integration;
 
+import com.enterprise.feature.FeatureFlag;
+import com.enterprise.feature.FeatureFlagRepository;
 import com.enterprise.identity.AppUser;
 import com.enterprise.invoice.Invoice;
 import com.enterprise.ledger.LedgerEntry;
@@ -23,6 +25,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -32,26 +35,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @Transactional
 public class RefundIntegrationTest extends BaseIntegrationTest {
 
-    @Autowired
-    private TestDataBuilder testDataBuilder;
-
-    @Autowired
-    private TransactionService transactionService;
-
-    @Autowired
-    private RefundService refundService;
-
-    @Autowired
-    private TransactionRepository transactionRepository;
-
-    @Autowired
-    private LedgerRepository ledgerRepository;
-
-    @Autowired
-    private RefundRuleRepository refundRuleRepository;
-
-    @Autowired
-    private StringRedisTemplate redisTemplate;
+    @Autowired private TestDataBuilder testDataBuilder;
+    @Autowired private TransactionService transactionService;
+    @Autowired private RefundService refundService;
+    @Autowired private TransactionRepository transactionRepository;
+    @Autowired private LedgerRepository ledgerRepository;
+    @Autowired private RefundRuleRepository refundRuleRepository;
+    @Autowired private FeatureFlagRepository featureFlagRepository;
+    @Autowired private StringRedisTemplate redisTemplate;
 
     private Tenant tenant;
     private AppUser customer;
@@ -64,10 +55,20 @@ public class RefundIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         String uniqueId = UUID.randomUUID().toString();
         tenant = testDataBuilder.createTenant("RefundTest_" + uniqueId);
-        customer = testDataBuilder.createUser("customer@refund.com", "CUSTOMER", tenant);
-        merchant = testDataBuilder.createUser("merchant@refund.com", "MERCHANT", tenant);
-        admin = testDataBuilder.createUser("admin@refund.com", "ADMIN", tenant);
+        customer = testDataBuilder.createUser("customer_" + uniqueId + "@refund.com", "CUSTOMER", tenant);
+        merchant = testDataBuilder.createUser("merchant_" + uniqueId + "@refund.com", "MERCHANT", tenant);
+        admin = testDataBuilder.createUser("admin_" + uniqueId + "@refund.com", "ADMIN", tenant);
         TenantContext.setTenantId(tenant.getId());
+
+        // Enable REFUNDS flag for this tenant — insert directly so the row
+        // exists regardless of whether FeatureFlagDefaults includes it.
+        FeatureFlag refundFlag = new FeatureFlag();
+        refundFlag.setName("REFUNDS");
+        refundFlag.setDescription("Enable refund processing");
+        refundFlag.setEnabled(true);
+        refundFlag.setTenantId(tenant.getId());
+        refundFlag.setUpdatedAt(LocalDateTime.now());
+        featureFlagRepository.save(refundFlag);
 
         refundRuleRepository.deleteAll();
         RefundRule allowRule = new RefundRule();
@@ -126,7 +127,6 @@ public class RefundIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNotRefundNonSettledTransaction() {
-        // Create a pending transaction manually
         Transaction pendingTx = new Transaction();
         pendingTx.setInvoiceId(invoice.getId());
         pendingTx.setCustomerId(customer.getId());
@@ -140,9 +140,9 @@ public class RefundIntegrationTest extends BaseIntegrationTest {
         Transaction savedPending = transactionRepository.save(pendingTx);
         Long pendingTxId = savedPending.getId();
 
-        assertThrows(IllegalStateException.class, () -> {
-            refundService.processRefund(pendingTxId, admin.getId(), "Invalid refund");
-        });
+        // RefundService must throw IllegalStateException for non-SETTLED — see production fix below
+        assertThrows(IllegalStateException.class, () ->
+                refundService.processRefund(pendingTxId, admin.getId(), "Invalid refund"));
     }
 
     @Test
@@ -156,8 +156,7 @@ public class RefundIntegrationTest extends BaseIntegrationTest {
         denyRule.setTenantId(tenant.getId());
         refundRuleRepository.save(denyRule);
 
-        assertThrows(RuntimeException.class, () -> {
-            refundService.processRefund(settledTransaction.getId(), admin.getId(), "Should fail");
-        });
+        assertThrows(RuntimeException.class, () ->
+                refundService.processRefund(settledTransaction.getId(), admin.getId(), "Should fail"));
     }
 }

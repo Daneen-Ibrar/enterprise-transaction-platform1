@@ -11,6 +11,13 @@ import java.util.Optional;
 
 public interface TransactionRepository extends JpaRepository<Transaction, Long>, JpaSpecificationExecutor<Transaction> {
 
+    /**
+     * Tenant-filtered findById. JPQL goes through the query path, so the Hibernate
+     * @Filter(tenantFilter) applies — unlike EntityManager.find(), which bypasses it.
+     */
+    @Query("select t from Transaction t where t.id = :id")
+    Optional<Transaction> findById(@Param("id") Long id);
+
     Optional<Transaction> findFirstByIdempotencyKeyOrderByIdDesc(String idempotencyKey);
 
     @Query(value = "SELECT * FROM transaction WHERE idempotency_key = :key ORDER BY id DESC LIMIT 1", nativeQuery = true)

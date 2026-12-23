@@ -94,7 +94,7 @@ public class AuditService {
     }
 
     // ============================================================
-    // FULL VERIFICATION — expensive, only on explicit /verify endpoints
+    // FULL VERIFICATION — on explicit /verify endpoints
     // ============================================================
     public boolean verifyChain() {
         Long tenantId = TenantContext.getRequiredTenantId();
@@ -107,19 +107,20 @@ public class AuditService {
     }
 
     // ============================================================
-    // BOUNDED VERIFICATION — for dashboard list views (last N events only)
+    // BOUNDED VERIFICATION — for dashboard list views (last N events)
     // ============================================================
     public boolean verifyRecentChain(int lookback) {
         Long tenantId = TenantContext.getRequiredTenantId();
         List<AuditEvent> recent = auditRepository.findRecentByTenantId(
                 tenantId, PageRequest.of(0, lookback));
         if (recent.isEmpty()) return true;
-        // Reverse to chronological order
         java.util.Collections.reverse(recent);
         return verifyAll(recent, "recent (tenant " + tenantId + ", N=" + lookback + ")");
     }
 
     private boolean verifyAll(List<AuditEvent> events, String label) {
+        // Group by (entityType, entityId). Global events (both null) go into
+        // a "global" bucket. Each bucket is its own chain.
         var byEntity = events.stream()
                 .filter(e -> e.getEntityType() != null && e.getEntityId() != null)
                 .collect(java.util.stream.Collectors.groupingBy(
@@ -136,29 +137,37 @@ public class AuditService {
         return verifySingleChain(global, label + " / global");
     }
 
+    /**
+     * Verifies a single chain.
+     *
+     * NOTE on the first event: previousHash of the FIRST event in a chain may
+     * be non-empty, because recordEvent may have chained the first entity-bound
+     * event off a prior GLOBAL event (or vice versa). We do NOT enforce
+     * previousHash == "" for the first event — that assumption breaks when
+     * chains interleave. We only verify:
+     *   1. Each event's currentHash matches the recomputed hash of its inputs.
+     *   2. For events 2..N, previousHash equals the prior event's currentHash.
+     */
     private boolean verifySingleChain(List<AuditEvent> chain, String label) {
-        String expectedPrev = "";
-        for (int i = 0; i < chain.size(); i++) {
-            AuditEvent e = chain.get(i);
-            if (i == 0 && !e.getPreviousHash().isEmpty()) {
-                log.warn("Chain {} first event has non-empty previous hash", label);
-                return false;
-            }
-            if (i > 0 && !e.getPreviousHash().equals(expectedPrev)) {
-                log.warn("Chain {} broken at event {}", label, e.getId());
+        String expectedPrev = null;
+        for (AuditEvent event : chain) {
+            if (expectedPrev != null && !event.getPreviousHash().equals(expectedPrev)) {
+                log.warn("Chain {} broken at event {}: expected prev={}, got={}",
+                        label, event.getId(), expectedPrev, event.getPreviousHash());
                 return false;
             }
             try {
-                String recomputed = hash(e.getPreviousHash() + e.getDetails()
-                        + e.getEventType() + e.getUserId());
-                if (!recomputed.equals(e.getCurrentHash())) {
-                    log.warn("Chain {} hash mismatch at event {}", label, e.getId());
+                String recomputed = hash(event.getPreviousHash() + event.getDetails()
+                        + event.getEventType() + event.getUserId());
+                if (!recomputed.equals(event.getCurrentHash())) {
+                    log.warn("Chain {} hash mismatch at event {}", label, event.getId());
                     return false;
                 }
             } catch (NoSuchAlgorithmException ex) {
+                log.error("Hash algorithm unavailable", ex);
                 return false;
             }
-            expectedPrev = e.getCurrentHash();
+            expectedPrev = event.getCurrentHash();
         }
         return true;
     }

@@ -60,16 +60,18 @@ public class Tenant {
     @Column(name = "cancelled_at")
     private LocalDateTime cancelledAt;
 
-    // ===== NEW FIELDS REQUIRED BY SubscriptionChargeService / SignupService =====
-    @Column(name = "subscription_status", length = 20)
-    private String subscriptionStatus;
+    // ===== Subscription lifecycle fields =====
+    // ✅ NEW: default 'TRIAL' so `new Tenant()` is valid without explicit assignment.
+    //    Matches the DB default added in V125.
+    @Column(name = "subscription_status", length = 20, nullable = false)
+    private String subscriptionStatus = "TRIAL";
 
     @Column(name = "subscription_renews_at")
     private LocalDateTime subscriptionRenewsAt;
 
     @Column(name = "trial_ends_at")
     private LocalDateTime trialEndsAt;
-    // ============================================================================
+    // ==========================================
 
     public String getPlanCode() { return planCode; }
     public void setPlanCode(String planCode) { this.planCode = planCode; }
@@ -86,7 +88,6 @@ public class Tenant {
     public String getReminderEmailFrom() { return reminderEmailFrom; }
     public void setReminderEmailFrom(String reminderEmailFrom) { this.reminderEmailFrom = reminderEmailFrom; }
 
-    // Getters and setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -123,7 +124,6 @@ public class Tenant {
     public LocalDateTime getCancelledAt() { return cancelledAt; }
     public void setCancelledAt(LocalDateTime cancelledAt) { this.cancelledAt = cancelledAt; }
 
-    // ===== NEW GETTERS/SETTERS =====
     public String getSubscriptionStatus() { return subscriptionStatus; }
     public void setSubscriptionStatus(String subscriptionStatus) { this.subscriptionStatus = subscriptionStatus; }
 

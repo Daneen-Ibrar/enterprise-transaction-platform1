@@ -1,20 +1,47 @@
+# ============================================================
+# Production profile
+# ============================================================
+spring:
+  thymeleaf:
+    cache: true
+
+  jpa:
+    properties:
+      hibernate:
+        format_sql: false
+
+server:
+  servlet:
+    session:
+      cookie:
+        secure: true
+
+logging:
+  level:
+    root: INFO
+    com.enterprise: INFO
+    org.springframework: WARN
+    org.springframework.security: DEBUG
+    org.hibernate: WARN
+    org.flywaydb: INFO
+
+management:
+  endpoint:
+    health:
+      show-details: when-authorized
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  metrics:
+    tags:
+      environment: prod
+
 app:
   email:
     mode: smtp
   seed:
     test-users: false
-
-spring:
-  mail:
-    host: ${MAIL_HOST}
-    port: ${MAIL_PORT:587}
-    username: ${MAIL_USERNAME}
-    password: ${MAIL_PASSWORD}
-    properties:
-      mail.smtp.auth: true
-      mail.smtp.starttls.enable: true
-
-logging:
-  level:
-    root: WARN
-    com.enterprise: INFO
+  base-url: ${APP_BASE_URL}
+  webhook:
+    hmac-secret: ${WEBHOOK_HMAC_SECRET}

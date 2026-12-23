@@ -1,4 +1,6 @@
+/workspaces/enterprise-transaction-platform1/src/test/java/com/enterprise/AbstractIntegrationTest.java
 /workspaces/enterprise-transaction-platform1/src/test/java/com/enterprise/api/v1/ApiContractTest.java
+/workspaces/enterprise-transaction-platform1/src/test/java/com/enterprise/currency/ExchangeRateCacheTest.java
 /workspaces/enterprise-transaction-platform1/src/test/java/com/enterprise/identity/AuthenticationIntegrationTest.java
 /workspaces/enterprise-transaction-platform1/src/test/java/com/enterprise/integration/BaseIntegrationTest.java
 /workspaces/enterprise-transaction-platform1/src/test/java/com/enterprise/integration/DlqSchedulerIntegrationTest.java
@@ -6,7 +8,11 @@
 /workspaces/enterprise-transaction-platform1/src/test/java/com/enterprise/integration/PaymentIntegrationTest.java
 /workspaces/enterprise-transaction-platform1/src/test/java/com/enterprise/integration/PaymentInvariantTest.java
 /workspaces/enterprise-transaction-platform1/src/test/java/com/enterprise/integration/RefundIntegrationTest.java
+/workspaces/enterprise-transaction-platform1/src/test/java/com/enterprise/reconciliation/realtime/RealtimeReconciliationIntegrationTest.java
+/workspaces/enterprise-transaction-platform1/src/test/java/com/enterprise/security/CsrfProtectionTest.java
+/workspaces/enterprise-transaction-platform1/src/test/java/com/enterprise/tenant/MultiTenantIsolationTest.java
 /workspaces/enterprise-transaction-platform1/src/test/java/com/enterprise/test/ConcurrencyTest.java
 /workspaces/enterprise-transaction-platform1/src/test/java/com/enterprise/test/FailureInjectionTest.java
+/workspaces/enterprise-transaction-platform1/src/test/java/com/enterprise/transaction/RefundServiceIntegrationTest.java
 /workspaces/enterprise-transaction-platform1/src/test/java/com/enterprise/transaction/TransactionIntegrationTest.java
 /workspaces/enterprise-transaction-platform1/src/test/java/com/enterprise/util/TestDataBuilder.java

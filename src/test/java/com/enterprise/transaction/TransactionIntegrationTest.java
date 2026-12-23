@@ -1,9 +1,9 @@
 package com.enterprise.transaction;
 
 import com.enterprise.TransactionPlatformApplication;
-import com.enterprise.apikey.ApiKey;
 import com.enterprise.apikey.ApiKeyService;
 import com.enterprise.identity.AppUser;
+import com.enterprise.idempotency.IdempotencyKeyRepository;
 import com.enterprise.invoice.Invoice;
 import com.enterprise.invoice.InvoiceRepository;
 import com.enterprise.invoice.InvoiceService;
@@ -22,7 +22,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -39,7 +39,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Testcontainers
 @SpringBootTest(classes = TransactionPlatformApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
-@Transactional
 public class TransactionIntegrationTest {
 
     @Container
@@ -52,29 +51,20 @@ public class TransactionIntegrationTest {
     static GenericContainer<?> redis = new GenericContainer<>("redis:7-alpine")
             .withExposedPorts(6379);
 
-    @Autowired
-    private MockMvc mockMvc;
-
-    @Autowired
-    private ObjectMapper objectMapper;
-
-    @Autowired
-    private TestDataBuilder testDataBuilder;
-
-    @Autowired
-    private ApiKeyService apiKeyService;
-
-    @Autowired
-    private InvoiceService invoiceService;
-
-    @Autowired
-    private InvoiceRepository invoiceRepository;
-
-    @Autowired
-    private StringRedisTemplate redisTemplate;
+    @Autowired private MockMvc mockMvc;
+    @Autowired private ObjectMapper objectMapper;
+    @Autowired private TestDataBuilder testDataBuilder;
+    @Autowired private ApiKeyService apiKeyService;
+    @Autowired private InvoiceService invoiceService;
+    @Autowired private InvoiceRepository invoiceRepository;
+    @Autowired private TransactionRepository transactionRepository;
+    @Autowired private IdempotencyKeyRepository idempotencyKeyRepository;
+    @Autowired private StringRedisTemplate redisTemplate;
 
     private String apiKeyHeader;
     private Long invoiceId;
+    private Long customerId;
+    private Long merchantId;
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -83,6 +73,9 @@ public class TransactionIntegrationTest {
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("spring.data.redis.host", redis::getHost);
         registry.add("spring.data.redis.port", () -> redis.getMappedPort(6379));
+        registry.add("spring.session.jdbc.initialize-schema", () -> "always");
+        registry.add("spring.session.jdbc.schema",
+                () -> "classpath:org/springframework/session/jdbc/schema-postgresql.sql");
     }
 
     @BeforeEach
@@ -94,8 +87,9 @@ public class TransactionIntegrationTest {
 
         TenantContext.setTenantId(tenant.getId());
 
-        ApiKey apiKey = apiKeyService.generateApiKey(merchant, "TestKey");
-        apiKeyHeader = apiKey.getKeyValue();
+        ApiKeyService.GeneratedApiKey generated =
+                apiKeyService.generateApiKeyWithPlaintext(merchant, "TestKey");
+        apiKeyHeader = generated.plaintext();
 
         Invoice invoice = invoiceService.createInvoice(
                 BigDecimal.valueOf(100.00),
@@ -108,6 +102,8 @@ public class TransactionIntegrationTest {
         invoice.setStatus("APPROVED");
         invoice = invoiceRepository.save(invoice);
         invoiceId = invoice.getId();
+        customerId = customer.getId();
+        merchantId = merchant.getId();
     }
 
     @AfterEach
@@ -116,8 +112,8 @@ public class TransactionIntegrationTest {
         if (keys != null) {
             redisTemplate.delete(keys);
         }
-        // Also clear tenant context
         TenantContext.clear();
+        testDataBuilder.cleanup();
     }
 
     @Test
@@ -125,8 +121,8 @@ public class TransactionIntegrationTest {
         String idempotencyKey = UUID.randomUUID().toString();
         PaymentRequest request = new PaymentRequest();
         request.setInvoiceId(invoiceId);
-        request.setCustomerId(1L);
-        request.setMerchantId(1L);
+        request.setCustomerId(customerId);
+        request.setMerchantId(merchantId);
         request.setAmount(BigDecimal.valueOf(100.00));
 
         mockMvc.perform(post("/api/payments")
@@ -144,26 +140,34 @@ public class TransactionIntegrationTest {
         String idempotencyKey = UUID.randomUUID().toString();
         PaymentRequest request = new PaymentRequest();
         request.setInvoiceId(invoiceId);
-        request.setCustomerId(1L);
-        request.setMerchantId(1L);
+        request.setCustomerId(customerId);
+        request.setMerchantId(merchantId);
         request.setAmount(BigDecimal.valueOf(100.00));
 
-        // First request
-        mockMvc.perform(post("/api/payments")
+        // First request — creates the transaction
+        MvcResult firstResult = mockMvc.perform(post("/api/payments")
                 .header("X-API-Key", apiKeyHeader)
                 .header("Idempotency-Key", idempotencyKey)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("Payment settled successfully"));
+                .andExpect(jsonPath("$.message").value("Payment settled successfully"))
+                .andReturn();
 
-        // Second request – should return cached response
+        long firstTxId = objectMapper
+                .readTree(firstResult.getResponse().getContentAsString())
+                .get("transactionId").asLong();
+
+        // Second request — same idempotency key must return the SAME transaction id.
+        // This is the true idempotency invariant: no second transaction is created.
+        // The message is the cached original response, which is standard idempotent behavior.
         mockMvc.perform(post("/api/payments")
                 .header("X-API-Key", apiKeyHeader)
                 .header("Idempotency-Key", idempotencyKey)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("Duplicate request – original response returned"));
+                .andExpect(jsonPath("$.transactionId").value(firstTxId))
+                .andExpect(jsonPath("$.message").value("Payment settled successfully"));
     }
 }

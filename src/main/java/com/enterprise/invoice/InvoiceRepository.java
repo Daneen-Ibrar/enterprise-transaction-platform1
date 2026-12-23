@@ -14,6 +14,14 @@ import java.util.Optional;
 
 public interface InvoiceRepository extends JpaRepository<Invoice, Long>, JpaSpecificationExecutor<Invoice> {
 
+    /**
+     * Tenant-filtered findById. JPQL goes through the query path, so the Hibernate
+     * @Filter(tenantFilter) applies — unlike EntityManager.find(), which bypasses it.
+     * Required so cross-tenant lookups by ID return empty.
+     */
+    @Query("select i from Invoice i where i.id = :id")
+    Optional<Invoice> findById(@Param("id") Long id);
+
     List<Invoice> findByMerchantId(Long merchantId);
     List<Invoice> findByCustomerEmail(String customerEmail);
     List<Invoice> findByStatusAndRequiresApproval(String status, boolean requiresApproval);

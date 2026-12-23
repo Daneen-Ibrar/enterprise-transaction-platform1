@@ -3,6 +3,7 @@ package com.enterprise.webhook;
 import com.enterprise.events.RefundProcessedEvent;
 import com.enterprise.events.TransactionSettledEvent;
 import com.enterprise.feature.FeatureFlagService;
+import com.enterprise.metrics.PrometheusMetricsService;
 import com.enterprise.reliability.DlqProcessorService;
 import com.enterprise.reliability.RecoveryService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -41,6 +42,7 @@ public class WebhookService {
     private final FeatureFlagService featureFlagService;
     private final RecoveryService recoveryService;
     private final DlqProcessorService dlqProcessorService;
+    private final PrometheusMetricsService metrics;
 
     @Value("${app.webhook.hmac-secret:default-secret-change-me}")
     private String hmacSecret;
@@ -51,7 +53,8 @@ public class WebhookService {
                           ObjectMapper objectMapper,
                           FeatureFlagService featureFlagService,
                           RecoveryService recoveryService,
-                          DlqProcessorService dlqProcessorService) {
+                          DlqProcessorService dlqProcessorService,
+                          PrometheusMetricsService metrics) {
         this.webhookRepository = webhookRepository;
         this.deliveryRepository = deliveryRepository;
         this.restTemplate = restTemplate;
@@ -59,6 +62,7 @@ public class WebhookService {
         this.featureFlagService = featureFlagService;
         this.recoveryService = recoveryService;
         this.dlqProcessorService = dlqProcessorService;
+        this.metrics = metrics;
     }
 
     @PostConstruct
@@ -76,8 +80,6 @@ public class WebhookService {
         );
     }
 
-    // ✅ Explicit webhook executor — previously fell through to the shared
-    //    `taskExecutor`, letting slow webhook deliveries starve notifications.
     @Async("webhookExecutor")
     @EventListener
     public void onTransactionSettled(TransactionSettledEvent event) {
@@ -96,11 +98,9 @@ public class WebhookService {
             return;
         }
         List<WebhookConfig> configs = webhookRepository.findByEventTypeAndActiveTrue(eventType);
-        if (configs.isEmpty()) {
-            return;
-        }
-        Map<String, Object> payload = buildPayload(eventType, payloadObjects);
+        if (configs.isEmpty()) return;
 
+        Map<String, Object> payload = buildPayload(eventType, payloadObjects);
         for (WebhookConfig config : configs) {
             Map<String, Object> context = new HashMap<>();
             context.put("configId", config.getId());
@@ -109,8 +109,7 @@ public class WebhookService {
                 recoveryService.executeWithRetry(
                     "WebhookService.sendWebhook",
                     () -> { sendWebhook(config, payload); return null; },
-                    context
-                );
+                    context);
             } catch (Exception e) {
                 log.error("Webhook delivery to {} failed after retries: {}",
                         config.getUrl(), e.getMessage());
@@ -120,43 +119,50 @@ public class WebhookService {
 
     @Transactional
     public void sendWebhook(WebhookConfig config, Map<String, Object> payload) {
-        WebhookDelivery delivery = new WebhookDelivery();
-        delivery.setWebhookConfigId(config.getId());
-        delivery.setTenantId(config.getTenantId());
-        delivery.setEventType(config.getEventType());
-        delivery.setUrl(config.getUrl());
-        delivery.setAttemptNumber(1);
+        metrics.timeWebhookDelivery(() -> {
+            WebhookDelivery delivery = new WebhookDelivery();
+            delivery.setWebhookConfigId(config.getId());
+            delivery.setTenantId(config.getTenantId());
+            delivery.setEventType(config.getEventType());
+            delivery.setUrl(config.getUrl());
+            delivery.setAttemptNumber(1);
 
-        long startTime = System.currentTimeMillis();
-        try {
-            String payloadJson = objectMapper.writeValueAsString(payload);
-            delivery.setPayload(payloadJson);
+            long startTime = System.currentTimeMillis();
+            try {
+                String payloadJson = objectMapper.writeValueAsString(payload);
+                delivery.setPayload(payloadJson);
 
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            headers.set("X-Webhook-Signature", computeHmac(payloadJson));
+                HttpHeaders headers = new HttpHeaders();
+                headers.setContentType(MediaType.APPLICATION_JSON);
+                headers.set("X-Webhook-Signature", computeHmac(payloadJson));
 
-            HttpEntity<String> request = new HttpEntity<>(payloadJson, headers);
-            ResponseEntity<String> response = restTemplate.postForEntity(
-                    config.getUrl(), request, String.class);
+                HttpEntity<String> request = new HttpEntity<>(payloadJson, headers);
+                ResponseEntity<String> response = restTemplate.postForEntity(
+                        config.getUrl(), request, String.class);
 
-            delivery.setStatusCode(response.getStatusCode().value());
-            delivery.setResponseBody(response.getBody());
-            delivery.setSuccess(response.getStatusCode().is2xxSuccessful());
+                delivery.setStatusCode(response.getStatusCode().value());
+                delivery.setResponseBody(response.getBody());
+                delivery.setSuccess(response.getStatusCode().is2xxSuccessful());
 
-            if (!delivery.isSuccess()) {
-                delivery.setErrorMessage("HTTP " + response.getStatusCode());
-                throw new RuntimeException("Webhook returned non-2xx: " + response.getStatusCode());
+                if (!delivery.isSuccess()) {
+                    delivery.setErrorMessage("HTTP " + response.getStatusCode());
+                    throw new RuntimeException("Webhook returned non-2xx: " + response.getStatusCode());
+                }
+
+                metrics.recordWebhookDelivered(true);
+
+            } catch (Exception e) {
+                delivery.setSuccess(false);
+                delivery.setErrorMessage(e.getMessage());
+                metrics.recordWebhookDelivered(false);
+                log.error("Webhook delivery to {} failed: {}", config.getUrl(), e.getMessage(), e);
+                throw new RuntimeException("Webhook delivery failed", e);
+            } finally {
+                delivery.setResponseTimeMs(System.currentTimeMillis() - startTime);
+                deliveryRepository.save(delivery);
             }
-        } catch (Exception e) {
-            delivery.setSuccess(false);
-            delivery.setErrorMessage(e.getMessage());
-            log.error("Webhook delivery to {} failed: {}", config.getUrl(), e.getMessage(), e);
-            throw new RuntimeException("Webhook delivery failed", e);
-        } finally {
-            delivery.setResponseTimeMs(System.currentTimeMillis() - startTime);
-            deliveryRepository.save(delivery);
-        }
+            return null;
+        });
     }
 
     private Map<String, Object> buildPayload(String eventType, Object[] payloadObjects) {
@@ -177,7 +183,8 @@ public class WebhookService {
     private String computeHmac(String payload) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
-            SecretKeySpec spec = new SecretKeySpec(hmacSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+            SecretKeySpec spec = new SecretKeySpec(
+                    hmacSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
             mac.init(spec);
             return bytesToHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException | InvalidKeyException e) {

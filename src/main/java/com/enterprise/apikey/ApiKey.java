@@ -7,7 +7,6 @@ import org.hibernate.annotations.Filter;
 
 @Entity
 @Table(name = "api_key", uniqueConstraints = {
-    // key_hash_sha256 is the fast lookup index (SHA-256, not BCrypt)
     @UniqueConstraint(columnNames = {"key_hash_sha256"})
 }, indexes = {
     @Index(name = "idx_api_key_tenant", columnList = "tenant_id"),
@@ -20,24 +19,12 @@ public class ApiKey {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /**
-     * Display-only masked value. NEVER the full key.
-     * Example: "ep_abcd...wxyz"  (first 8 + last 4)
-     */
     @Column(name = "key_value", nullable = false)
     private String keyValue;
 
-    /**
-     * ✅ FAST lookup index. SHA-256 of the raw key. Used by validateKey()
-     * to find the one candidate row instead of scanning every active key.
-     */
     @Column(name = "key_hash_sha256", nullable = false, unique = true, length = 64)
     private String keyHashSha256;
 
-    /**
-     * BCrypt hash — secondary verification. NEVER indexed; BCrypt is too slow
-     * to scan. Only used after SHA-256 has narrowed to one row.
-     */
     @Column(name = "key_hash", nullable = false)
     private String keyHash;
 
@@ -47,7 +34,7 @@ public class ApiKey {
     @Column(nullable = false)
     private String name;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "user_id", nullable = false)
     private AppUser user;
 

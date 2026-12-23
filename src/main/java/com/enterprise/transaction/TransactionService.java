@@ -10,10 +10,10 @@ import com.enterprise.invoice.Invoice;
 import com.enterprise.invoice.InvoiceService;
 import com.enterprise.ledger.LedgerService;
 import com.enterprise.notification.NotificationService;
-import com.enterprise.reliability.Reliable;
 import com.enterprise.simulator.SimulatorService;
 import com.enterprise.tenant.TenantContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.enterprise.metrics.PrometheusMetricsService; // Added
 import org.apache.commons.codec.digest.DigestUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,6 +34,7 @@ import java.util.Optional;
 public class TransactionService {
 
     private static final Logger log = LoggerFactory.getLogger(TransactionService.class);
+
     private final TransactionRepository transactionRepository;
     private final LedgerService ledgerService;
     private final AuditService auditService;
@@ -45,6 +46,10 @@ public class TransactionService {
     private final InvoiceService invoiceService;
     private final SimulatorService simulatorService;
     private final ExchangeRateService exchangeRateService;
+    
+    // Metrics
+    private final PrometheusMetricsService metrics;
+
     private final long idempotencyTtl = 2592000; // 30 days
 
     public TransactionService(TransactionRepository transactionRepository,
@@ -57,7 +62,8 @@ public class TransactionService {
                               IdempotencyKeyRepository idempotencyKeyRepository,
                               InvoiceService invoiceService,
                               SimulatorService simulatorService,
-                              ExchangeRateService exchangeRateService) {
+                              ExchangeRateService exchangeRateService,
+                              PrometheusMetricsService metrics) {
         this.transactionRepository = transactionRepository;
         this.ledgerService = ledgerService;
         this.auditService = auditService;
@@ -69,6 +75,7 @@ public class TransactionService {
         this.invoiceService = invoiceService;
         this.simulatorService = simulatorService;
         this.exchangeRateService = exchangeRateService;
+        this.metrics = metrics;
     }
 
     private String computeFingerprint(PaymentRequest request) {
@@ -80,7 +87,9 @@ public class TransactionService {
         return DigestUtils.sha256Hex(raw);
     }
 
-    private void recordTransition(Transaction transaction, TransactionStatus fromStatus, TransactionStatus toStatus) {
+    private void recordTransition(Transaction transaction,
+                                  TransactionStatus fromStatus,
+                                  TransactionStatus toStatus) {
         auditService.recordEvent(
             "TRANSACTION_" + toStatus.name(),
             transaction.getCustomerId(),
@@ -99,10 +108,37 @@ public class TransactionService {
         );
     }
 
-    @Reliable
-    @Transactional
+    @Transactional(noRollbackFor = {
+        DuplicateRequestConflictException.class,
+        DataIntegrityViolationException.class
+    })
     public PaymentResponse processPayment(PaymentRequest request, String idempotencyKey) {
-        // ===== SIMULATOR CHECK =====
+        // ✅ Wrapped in metrics timer
+        return metrics.timePayment(() -> {
+            try {
+                PaymentResponse response = doProcessPayment(request, idempotencyKey);
+                metrics.recordPaymentStatus(response.getStatus());
+                if ("SETTLED".equals(response.getStatus())) {
+                    metrics.recordPaymentSettled();
+                }
+                return response;
+            } catch (Exception e) {
+                metrics.recordPaymentFailed(classifyFailure(e));
+                throw e;
+            }
+        });
+    }
+
+    private String classifyFailure(Exception e) {
+        if (e instanceof DuplicateRequestConflictException) return "duplicate";
+        if (e instanceof IllegalArgumentException) return "validation";
+        if (e instanceof IllegalStateException) return "state";
+        return "unknown";
+    }
+
+    private PaymentResponse doProcessPayment(PaymentRequest request, String idempotencyKey) {
+
+        // ===== SIMULATOR (dev-only feature flag) =====
         SimulatorService.SimulatorResult simResult = simulatorService.simulate(request.getDescription());
         if (simResult != null) {
             if ("DUPLICATE".equals(simResult.status())) {
@@ -114,7 +150,7 @@ public class TransactionService {
             }
         }
 
-        // 1. Check Redis cache
+        // ===== 1. Redis fast-path =====
         String cacheKey = "idem:" + idempotencyKey;
         String cached = null;
         try {
@@ -124,95 +160,87 @@ public class TransactionService {
         }
         if (cached != null) {
             try {
-                PaymentResponse cachedResponse = objectMapper.readValue(cached, PaymentResponse.class);
-                log.info("Returning cached response for idempotency key {}", idempotencyKey);
-                return cachedResponse;
+                return objectMapper.readValue(cached, PaymentResponse.class);
             } catch (Exception e) {
                 log.warn("Failed to deserialize cached response, falling back to DB", e);
             }
         }
 
-        // ===== FIXED: Use findFirstByIdempotencyKeyOrderByIdDesc =====
-        // 2. Check DB for existing idempotency key
-        Optional<Transaction> existing = transactionRepository.findFirstByIdempotencyKeyOrderByIdDesc(idempotencyKey);
+        // ===== 2. DB fast-path =====
+        Optional<Transaction> existing = transactionRepository.findByIdempotencyKey(idempotencyKey);
         if (existing.isPresent()) {
             Optional<IdempotencyKey> idemKeyOpt = idempotencyKeyRepository.findById(idempotencyKey);
             if (idemKeyOpt.isPresent()) {
                 String storedFingerprint = idemKeyOpt.get().getRequestFingerprint();
                 String currentFingerprint = computeFingerprint(request);
                 if (!currentFingerprint.equals(storedFingerprint)) {
-                    throw new DuplicateRequestConflictException("Idempotency key used with different request parameters");
+                    throw new DuplicateRequestConflictException(
+                            "Idempotency key used with different request parameters");
                 }
             }
             Transaction tx = existing.get();
-            PaymentResponse response = new PaymentResponse(tx.getId(), tx.getStatus().name(), "Duplicate request – original response returned");
+            PaymentResponse response = new PaymentResponse(
+                    tx.getId(), tx.getStatus().name(),
+                    "Duplicate request – original response returned");
             cacheResponse(cacheKey, response);
             return response;
         }
 
-        // 3. Validate invoice exists
+        // ===== 3. Validate invoice =====
         Invoice invoice = invoiceService.findById(request.getInvoiceId())
                 .orElseThrow(() -> new RuntimeException("Invoice not found"));
         if (!"APPROVED".equals(invoice.getStatus())) {
             throw new IllegalStateException("Invoice is not approved");
         }
 
-        // ===== MULTI-CURRENCY CONVERSION =====
+        // ===== 4. Currency conversion =====
         BigDecimal finalAmount = request.getAmount();
         String finalCurrency = request.getCurrency();
 
-        // If payment currency differs from invoice currency, convert the amount
         if (!request.getCurrency().equals(invoice.getCurrency())) {
             try {
-                finalAmount = exchangeRateService.convert(request.getAmount(), request.getCurrency(), invoice.getCurrency());
+                finalAmount = exchangeRateService.convert(
+                        request.getAmount(), request.getCurrency(), invoice.getCurrency());
                 finalCurrency = invoice.getCurrency();
-                log.info("Converted payment amount from {} {} to {} {} using exchange rate",
-                        request.getAmount(), request.getCurrency(), finalAmount, finalCurrency);
             } catch (Exception e) {
-                log.error("Currency conversion failed for {} -> {}: {}",
-                        request.getCurrency(), invoice.getCurrency(), e.getMessage());
                 throw new IllegalArgumentException("Currency conversion failed: " + e.getMessage());
             }
         }
 
-        // Also validate that the converted amount matches the invoice amount (within tolerance)
         if (finalAmount.compareTo(invoice.getAmount()) != 0) {
-            throw new IllegalArgumentException(
-                String.format("Payment amount (%s %s) does not match invoice amount (%s %s) after conversion",
-                    finalAmount, finalCurrency, invoice.getAmount(), invoice.getCurrency())
-            );
+            throw new IllegalArgumentException(String.format(
+                    "Payment amount (%s %s) does not match invoice amount (%s %s) after conversion",
+                    finalAmount, finalCurrency, invoice.getAmount(), invoice.getCurrency()));
         }
 
-        // 4. Create and save transaction (with converted amount)
+        // ===== 5. Insert transaction =====
         Transaction transaction = new Transaction(
-            request.getInvoiceId(),
-            request.getCustomerId(),
-            request.getMerchantId(),
-            finalAmount,
-            idempotencyKey,
-            finalCurrency  // Store in invoice currency
-        );
+                request.getInvoiceId(),
+                request.getCustomerId(),
+                request.getMerchantId(),
+                finalAmount,
+                idempotencyKey,
+                finalCurrency);
         transaction.setTenantId(TenantContext.getRequiredTenantId());
 
         Transaction savedTransaction;
         try {
-            savedTransaction = transactionRepository.save(transaction);
+            savedTransaction = transactionRepository.saveAndFlush(transaction);
         } catch (DataIntegrityViolationException e) {
-            log.warn("Duplicate idempotency key detected (race condition), retrieving existing transaction: {}", idempotencyKey);
-            // ===== FIXED: Use findFirstByIdempotencyKeyOrderByIdDesc here too =====
-            Optional<Transaction> existingTx = transactionRepository.findFirstByIdempotencyKeyOrderByIdDesc(idempotencyKey);
-            if (existingTx.isPresent()) {
-                Transaction tx = existingTx.get();
-                PaymentResponse response = new PaymentResponse(tx.getId(), tx.getStatus().name(), "Duplicate request – original response returned");
-                cacheResponse(cacheKey, response);
-                return response;
-            } else {
-                log.error("DataIntegrityViolationException but no existing transaction found for key: {}", idempotencyKey);
-                throw new RuntimeException("Idempotency conflict, but no existing transaction found", e);
-            }
+            log.info("Concurrent duplicate detected for idempotency key {}", idempotencyKey);
+            Transaction existingTx = transactionRepository
+                    .findByIdempotencyKey(idempotencyKey)
+                    .orElseThrow(() -> new RuntimeException(
+                            "Unique constraint fired but no existing transaction found", e));
+            
+            PaymentResponse response = new PaymentResponse(
+                    existingTx.getId(), existingTx.getStatus().name(),
+                    "Duplicate request – original response returned");
+            cacheResponse(cacheKey, response);
+            throw e;
         }
 
-        // 5. Proceed with normal processing
+        // ===== 6. State transitions =====
         recordTransition(savedTransaction, TransactionStatus.PENDING, TransactionStatus.PENDING);
 
         TransactionStatus from = savedTransaction.getStatus();
@@ -225,25 +253,13 @@ public class TransactionService {
         savedTransaction = transactionRepository.save(savedTransaction);
         recordTransition(savedTransaction, from, TransactionStatus.SETTLED);
 
-        // Ledger entries (using the converted amount)
+        // ===== 7. Ledger =====
         ledgerService.recordDebit(request.getCustomerId(), finalAmount, savedTransaction.getId());
         ledgerService.recordCredit(request.getMerchantId(), finalAmount, savedTransaction.getId());
-
         ledgerService.validateTransactionBalance(savedTransaction.getId());
 
-        // Audit final event
+        // ===== 8. Audit =====
         Map<String, Object> beforeMap = new HashMap<>();
-        beforeMap.put("id", null);
-        beforeMap.put("invoiceId", null);
-        beforeMap.put("customerId", null);
-        beforeMap.put("merchantId", null);
-        beforeMap.put("amount", null);
-        beforeMap.put("currency", null);
-        beforeMap.put("status", null);
-        beforeMap.put("idempotencyKey", null);
-        beforeMap.put("createdAt", null);
-        beforeMap.put("updatedAt", null);
-
         Map<String, Object> afterMap = new HashMap<>();
         afterMap.put("id", savedTransaction.getId());
         afterMap.put("invoiceId", savedTransaction.getInvoiceId());
@@ -274,36 +290,34 @@ public class TransactionService {
             afterMap
         );
 
-        // Notifications
+        // ===== 9. Notifications =====
         notificationService.createNotification(
             request.getCustomerId(),
             "PAYMENT_SENT",
             "Payment Sent",
-            String.format("You paid %.2f %s to merchant %d (Invoice %d)", finalAmount, finalCurrency, request.getMerchantId(), request.getInvoiceId()),
-            "/transactions/" + savedTransaction.getId()
-        );
+            String.format("You paid %.2f %s to merchant %d (Invoice %d)",
+                    finalAmount, finalCurrency, request.getMerchantId(), request.getInvoiceId()),
+            "/transactions/" + savedTransaction.getId());
+
         notificationService.createNotification(
             request.getMerchantId(),
             "PAYMENT_RECEIVED",
             "Payment Received",
-            String.format("Customer %d paid %.2f %s (Invoice %d)", request.getCustomerId(), finalAmount, finalCurrency, request.getInvoiceId()),
-            "/transactions/" + savedTransaction.getId()
-        );
+            String.format("Customer %d paid %.2f %s (Invoice %d)",
+                    request.getCustomerId(), finalAmount, finalCurrency, request.getInvoiceId()),
+            "/transactions/" + savedTransaction.getId());
 
+        // ===== 10. Event fan-out =====
         eventPublisher.publishEvent(new TransactionSettledEvent(savedTransaction));
 
         PaymentResponse response = new PaymentResponse(
-            savedTransaction.getId(),
-            savedTransaction.getStatus().name(),
-            "Payment settled successfully"
-        );
+                savedTransaction.getId(),
+                savedTransaction.getStatus().name(),
+                "Payment settled successfully");
 
-        try {
-            cacheResponse(cacheKey, response);
-        } catch (Exception e) {
-            log.warn("Failed to cache idempotency response", e);
-        }
+        cacheResponse(cacheKey, response);
 
+        // ===== 11. Persist idempotency =====
         try {
             IdempotencyKey idemKey = new IdempotencyKey();
             idemKey.setKey(idempotencyKey);

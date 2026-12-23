@@ -8,6 +8,7 @@ import org.hibernate.annotations.Filter;
 @Table(name = "reconciliation_record")
 @Filter(name = "tenantFilter", condition = "tenant_id = :tenantId")
 public class ReconciliationRecord {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -15,11 +16,11 @@ public class ReconciliationRecord {
     @Column(name = "started_at", nullable = false)
     private LocalDateTime startedAt;
 
-    @Column(name = "completed_at", nullable = false)
+    @Column(name = "completed_at")
     private LocalDateTime completedAt;
 
     @Column(nullable = false)
-    private String status; // PASS, FAIL
+    private String status;
 
     @Column(name = "total_transactions", nullable = false)
     private int totalTransactions;
@@ -39,14 +40,20 @@ public class ReconciliationRecord {
     @Column(columnDefinition = "TEXT")
     private String details;
 
+    /**
+     * How this record was produced. See {@link ReconciliationSource}.
+     * Column added by V123.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private ReconciliationSource source = ReconciliationSource.NIGHTLY;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
-    // ----- TENANT ID -----
     @Column(name = "tenant_id", nullable = false)
     private Long tenantId;
 
-    // Getters and setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public LocalDateTime getStartedAt() { return startedAt; }
@@ -67,9 +74,10 @@ public class ReconciliationRecord {
     public void setAmountMismatchCount(int amountMismatchCount) { this.amountMismatchCount = amountMismatchCount; }
     public String getDetails() { return details; }
     public void setDetails(String details) { this.details = details; }
+    public ReconciliationSource getSource() { return source; }
+    public void setSource(ReconciliationSource source) { this.source = source; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
-
     public Long getTenantId() { return tenantId; }
     public void setTenantId(Long tenantId) { this.tenantId = tenantId; }
 }

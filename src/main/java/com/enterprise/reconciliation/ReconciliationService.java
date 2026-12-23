@@ -40,10 +40,57 @@ public class ReconciliationService {
         this.detailRepository = detailRepository;
     }
 
+    // ============================================================
+    // REALTIME: check a single transaction
+    // ============================================================
+    /**
+     * Checks the ledger integrity for a single transaction. Does NOT write
+     * to the DB — pure read + return. The caller decides what to do with
+     * the outcome (create a detail, auto-repair, alert).
+     *
+     * This is the same check the nightly run does, just scoped to one tx.
+     */
+    public ReconciliationCheckResult checkSingleTransaction(Long transactionId) {
+        Transaction tx = transactionRepository.findById(transactionId).orElse(null);
+        if (tx == null) {
+            return ReconciliationCheckResult.skipped(transactionId, "Transaction not found");
+        }
+
+        List<LedgerEntry> entries = ledgerRepository.findByTransactionId(transactionId);
+        if (entries.isEmpty()) {
+            return ReconciliationCheckResult.missingLedger(transactionId, tx.getAmount());
+        }
+
+        BigDecimal sumDebit = entries.stream()
+                .filter(e -> "DEBIT".equals(e.getEntryType().name()))
+                .map(LedgerEntry::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal sumCredit = entries.stream()
+                .filter(e -> "CREDIT".equals(e.getEntryType().name()))
+                .map(LedgerEntry::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        if (sumDebit.compareTo(tx.getAmount()) != 0
+                || sumCredit.compareTo(tx.getAmount()) != 0) {
+            return ReconciliationCheckResult.amountMismatch(
+                    transactionId, tx.getAmount(), sumDebit, sumCredit);
+        }
+
+        return ReconciliationCheckResult.matched(transactionId, tx.getAmount());
+    }
+
+    // ============================================================
+    // NIGHTLY: full-table reconciliation (unchanged behaviour)
+    // ============================================================
     @Transactional
     public ReconciliationRecord runReconciliation() {
+        return runReconciliation(ReconciliationSource.NIGHTLY);
+    }
+
+    @Transactional
+    public ReconciliationRecord runReconciliation(ReconciliationSource source) {
         Long tenantId = TenantContext.getRequiredTenantId();
-        log.info("Starting reconciliation for tenant {}", tenantId);
+        log.info("Starting reconciliation ({}) for tenant {}", source, tenantId);
         LocalDateTime startedAt = LocalDateTime.now();
 
         int pageSize = 100, page = 0;
@@ -51,39 +98,33 @@ public class ReconciliationService {
         int missingLedgerCount = 0, amountMismatchCount = 0;
         List<ReconciliationDetail> details = new ArrayList<>();
 
-        // ✅ Only iterate THIS tenant's transactions explicitly — not relying on
-        //    the filter to be enabled (filter is still enabled at the SQL level
-        //    for consistency, but this is the authoritative scope).
         Page<Transaction> transactionPage;
         do {
             transactionPage = transactionRepository.findAll(PageRequest.of(page, pageSize));
-            List<Transaction> transactions = transactionPage.getContent();
-            // Belt & suspenders: skip any rows whose tenantId doesn't match
-            transactions = transactions.stream()
+            List<Transaction> transactions = transactionPage.getContent().stream()
                     .filter(tx -> tenantId.equals(tx.getTenantId()))
                     .toList();
             total += transactions.size();
 
             if (!transactions.isEmpty()) {
-                List<Long> txIds = transactions.stream().map(Transaction::getId).collect(Collectors.toList());
+                List<Long> txIds = transactions.stream().map(Transaction::getId).toList();
                 List<LedgerEntry> batchEntries = ledgerRepository.findByTransactionIdIn(txIds);
                 Map<Long, List<LedgerEntry>> ledgersByTx = batchEntries.stream()
                         .collect(Collectors.groupingBy(LedgerEntry::getTransactionId));
 
                 for (Transaction tx : transactions) {
-                    List<LedgerEntry> entries = ledgersByTx.getOrDefault(tx.getId(), Collections.emptyList());
+                    List<LedgerEntry> entries = ledgersByTx.getOrDefault(
+                            tx.getId(), Collections.emptyList());
+
                     if (entries.isEmpty()) {
                         missingLedgerCount++;
                         mismatched++;
-                        ReconciliationDetail detail = new ReconciliationDetail();
-                        detail.setTransactionId(tx.getId());
-                        detail.setDiscrepancyType("MISSING_LEDGER");
-                        detail.setExpectedAmount(tx.getAmount());
-                        detail.setActualAmount(BigDecimal.ZERO);
-                        detail.setDescription("No ledger entries found for transaction");
-                        details.add(detail);
+                        details.add(buildDetail(tx, tenantId, "MISSING_LEDGER",
+                                BigDecimal.ZERO,
+                                "No ledger entries found for transaction"));
                         continue;
                     }
+
                     BigDecimal sumDebit = entries.stream()
                             .filter(e -> "DEBIT".equals(e.getEntryType().name()))
                             .map(LedgerEntry::getAmount)
@@ -92,16 +133,14 @@ public class ReconciliationService {
                             .filter(e -> "CREDIT".equals(e.getEntryType().name()))
                             .map(LedgerEntry::getAmount)
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
-                    if (sumDebit.compareTo(tx.getAmount()) != 0 || sumCredit.compareTo(tx.getAmount()) != 0) {
+
+                    if (sumDebit.compareTo(tx.getAmount()) != 0
+                            || sumCredit.compareTo(tx.getAmount()) != 0) {
                         amountMismatchCount++;
                         mismatched++;
-                        ReconciliationDetail detail = new ReconciliationDetail();
-                        detail.setTransactionId(tx.getId());
-                        detail.setDiscrepancyType("AMOUNT_MISMATCH");
-                        detail.setExpectedAmount(tx.getAmount());
-                        detail.setActualAmount(sumDebit);
-                        detail.setDescription(String.format("Debit sum: %.2f, Credit sum: %.2f", sumDebit, sumCredit));
-                        details.add(detail);
+                        details.add(buildDetail(tx, tenantId, "AMOUNT_MISMATCH", sumDebit,
+                                String.format("Debit sum: %.2f, Credit sum: %.2f",
+                                        sumDebit, sumCredit)));
                     } else {
                         matched++;
                     }
@@ -119,7 +158,9 @@ public class ReconciliationService {
         record.setMismatchedTransactions(mismatched);
         record.setMissingLedgerCount(missingLedgerCount);
         record.setAmountMismatchCount(amountMismatchCount);
-        record.setDetails(String.format("Total: %d, Matched: %d, Mismatched: %d", total, matched, mismatched));
+        record.setDetails(String.format("Total: %d, Matched: %d, Mismatched: %d",
+                total, matched, mismatched));
+        record.setSource(source);
         record.setTenantId(tenantId);
 
         ReconciliationRecord savedRecord = recordRepository.save(record);
@@ -127,9 +168,24 @@ public class ReconciliationService {
             detail.setReconciliationRecord(savedRecord);
             detailRepository.save(detail);
         }
-        log.info("Reconciliation completed: status={}, total={}, mismatched={}",
-                record.getStatus(), total, mismatched);
+
+        log.info("Reconciliation ({}) completed: status={}, total={}, mismatched={}",
+                source, record.getStatus(), total, mismatched);
         return savedRecord;
+    }
+
+    private ReconciliationDetail buildDetail(Transaction tx, Long tenantId,
+                                             String discrepancyType,
+                                             BigDecimal actualAmount,
+                                             String description) {
+        ReconciliationDetail detail = new ReconciliationDetail();
+        detail.setTransactionId(tx.getId());
+        detail.setTenantId(tenantId);
+        detail.setDiscrepancyType(discrepancyType);
+        detail.setExpectedAmount(tx.getAmount());
+        detail.setActualAmount(actualAmount);
+        detail.setDescription(description);
+        return detail;
     }
 
     public List<ReconciliationRecord> getRecentReports() {

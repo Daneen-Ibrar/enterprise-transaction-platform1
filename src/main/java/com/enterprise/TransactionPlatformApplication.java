@@ -11,7 +11,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableAspectJAutoProxy
 @EnableScheduling
 @EnableAsync
-@EnableJpaRepositories(basePackages = "com.enterprise")  // 👈 ADD THIS
+@EnableJpaRepositories(basePackages = "com.enterprise")
 public class TransactionPlatformApplication {
     public static void main(String[] args) {
         SpringApplication.run(TransactionPlatformApplication.class, args);
