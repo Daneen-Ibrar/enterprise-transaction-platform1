@@ -1,0 +1,38 @@
+# ============================================================
+# Caddyfile — Auto-HTTPS reverse proxy for PayFlow
+# ============================================================
+# This config uses sslip.io to automatically get a valid TLS 
+# certificate for your Codespace's public IP.
+#
+# If you want to use a custom domain instead, replace 
+# `{$CODESPACE_HOST_OR_IP}.sslip.io` with your domain.
+# ============================================================
+
+{
+    # Disable Caddy's admin API to save memory
+    admin off
+    # Trust the local proxy headers (GitHub Codespaces)
+    servers {
+        trusted_proxies static private_ranges
+    }
+}
+
+# Route all traffic to the app
+{$APP_HOST}.sslip.io {
+    # Compress responses
+    encode zstd gzip
+    
+    # Reverse proxy to the Spring Boot app
+    reverse_proxy app:8080 {
+        # Pass correlation ID headers through
+        header_up X-Correlation-ID {http.request.header.X-Correlation-ID}
+        # Pass the real client IP
+        header_up X-Real-IP {remote_host}
+    }
+
+    # Logging (JSON format)
+    log {
+        output stdout
+        format json
+    }
+}

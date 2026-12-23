@@ -35,6 +35,7 @@ public class DatabaseUserDetailsService implements UserDetailsService {
         log.info("   User found: {}, locked: {}, attempts: {}, superAdmin: {}",
                 appUser.getEmail(), appUser.isAccountLocked(),
                 appUser.getFailedLoginAttempts(), appUser.isSuperAdmin());
+        log.info("   Retrieved password hash: {}", appUser.getPasswordHash());
 
         // Check if account is disabled
         if (!appUser.isActive()) {

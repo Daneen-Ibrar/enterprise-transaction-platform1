@@ -1,29 +1,32 @@
 package com.enterprise.security;
 
 import com.enterprise.feature.FeatureFlagService;
+import com.enterprise.identity.AppUser;
+import com.enterprise.identity.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.Arrays;
-import java.util.List;
 
 public class TwoFactorAuthenticationFilter extends OncePerRequestFilter {
 
-    private static final List<String> PUBLIC_PATHS = Arrays.asList(
-            "/2fa/**", "/logout", "/css/", "/js/"
-    );
+    private static final Logger log = LoggerFactory.getLogger(TwoFactorAuthenticationFilter.class);
 
     private final FeatureFlagService featureFlagService;
+    private final UserRepository userRepository;
 
-    public TwoFactorAuthenticationFilter(FeatureFlagService featureFlagService) {
+    public TwoFactorAuthenticationFilter(FeatureFlagService featureFlagService,
+                                         UserRepository userRepository) {
         this.featureFlagService = featureFlagService;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -37,7 +40,7 @@ public class TwoFactorAuthenticationFilter extends OncePerRequestFilter {
         }
 
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated() || auth.getPrincipal().equals("anonymousUser")) {
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -48,36 +51,40 @@ public class TwoFactorAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        // ----- CHECK 2FA REQUIRED FOR ADMIN -----
-        Boolean required = (Boolean) session.getAttribute("2FA_REQUIRED");
-        if (required != null && required) {
-            String uri = request.getRequestURI();
-            // Allow 2FA pages, logout, and static resources
-            if (uri.startsWith("/2fa/") || uri.startsWith("/logout") || uri.startsWith("/css/") || uri.startsWith("/js/")) {
-                filterChain.doFilter(request, response);
-                return;
+        String uri = request.getRequestURI();
+        if (uri.startsWith("/2fa/") || uri.startsWith("/logout")
+                || uri.startsWith("/css/") || uri.startsWith("/js/")
+                || uri.startsWith("/images/") || uri.startsWith("/fonts/")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        // Admin override check
+        boolean hasActiveOverride = false;
+        try {
+            AppUser user = userRepository.findByEmail(auth.getName()).orElse(null);
+            if (user != null && user.isTwoFactorEffectivelyDisabled() && user.isTwoFactorEnabled()) {
+                hasActiveOverride = true;
             }
-            // Otherwise redirect to 2FA setup
+        } catch (Exception e) {
+            log.warn("Failed to check 2FA override for {}: {}", auth.getName(), e.getMessage());
+        }
+
+        Boolean required = (Boolean) session.getAttribute("2FA_REQUIRED");
+        if (Boolean.TRUE.equals(required) && !hasActiveOverride) {
             response.sendRedirect("/2fa/setup?required=true");
             return;
         }
 
-        // ----- NORMAL 2FA VERIFICATION -----
         Boolean pending = (Boolean) session.getAttribute("2FA_PENDING");
         Boolean authenticated = (Boolean) session.getAttribute("2FA_AUTHENTICATED");
-
-        if (pending == null || !pending || (authenticated != null && authenticated)) {
-            filterChain.doFilter(request, response);
+        if (Boolean.TRUE.equals(pending)
+                && !Boolean.TRUE.equals(authenticated)
+                && !hasActiveOverride) {
+            response.sendRedirect("/2fa/verify");
             return;
         }
 
-        String uri = request.getRequestURI();
-        // Allow 2FA pages, logout, static resources
-        if (uri.startsWith("/2fa/") || uri.startsWith("/logout") || uri.startsWith("/css/") || uri.startsWith("/js/")) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
-        response.sendRedirect("/2fa/verify");
+        filterChain.doFilter(request, response);
     }
 }

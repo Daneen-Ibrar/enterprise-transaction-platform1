@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -17,6 +18,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Component
 public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
@@ -35,34 +37,26 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
         String path = request.getRequestURI();
 
-        // Skip non-API endpoints
         if (!path.startsWith("/api/")) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        // Allow public API endpoints without key
-        if (path.startsWith("/api/public")) {
-            log.debug("Public API endpoint: {}", path);
+        if (path.startsWith("/api/public/")) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        // For all other /api/ endpoints, validate API key
-        String apiKey = request.getHeader("X-API-Key");
-        log.info("API Key received for protected endpoint: {}", path);
-
-        if (apiKey == null || apiKey.trim().isEmpty()) {
-            log.warn("Missing X-API-Key header for: {}", path);
+        String apiKeyHeader = request.getHeader("X-API-Key");
+        if (apiKeyHeader == null || apiKeyHeader.trim().isEmpty()) {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             response.setContentType("application/json");
             response.getWriter().write("{\"error\":\"Missing X-API-Key header\"}");
             return;
         }
 
-        var keyOptional = apiKeyService.validateKey(apiKey);
+        var keyOptional = apiKeyService.validateKey(apiKeyHeader);
         if (keyOptional.isEmpty()) {
-            log.warn("Invalid or inactive API Key for: {}", path);
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             response.setContentType("application/json");
             response.getWriter().write("{\"error\":\"Invalid or inactive API Key\"}");
@@ -72,23 +66,26 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
         ApiKey key = keyOptional.get();
         apiKeyService.updateLastUsed(key);
 
-        // Authenticate the request
+        // ✅ Extract user roles so v2 endpoints can use @PreAuthorize
+        List<GrantedAuthority> authorities = key.getUser().getRoles().stream()
+                .map(role -> new SimpleGrantedAuthority("ROLE_" + role.getName()))
+                .collect(Collectors.toList());
+
         var auth = new UsernamePasswordAuthenticationToken(
                 key.getUser().getEmail(),
                 null,
-                List.of(new SimpleGrantedAuthority("ROLE_API_USER"))
+                authorities
         );
         SecurityContextHolder.getContext().setAuthentication(auth);
 
-        // ✅ Set tenant context for this request
         if (key.getUser().getTenantId() != null) {
             TenantContext.setTenantId(key.getUser().getTenantId());
-            log.debug("Tenant context set to: {}", key.getUser().getTenantId());
-        } else {
-            log.warn("API key user has no tenant ID: {}", key.getUser().getEmail());
         }
 
-        log.info("API Key authenticated for user: {}", key.getUser().getEmail());
-        filterChain.doFilter(request, response);
+        try {
+            filterChain.doFilter(request, response);
+        } finally {
+            TenantContext.clear();
+        }
     }
 }

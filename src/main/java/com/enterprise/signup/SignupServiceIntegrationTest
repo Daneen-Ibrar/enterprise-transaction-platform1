@@ -1,0 +1,77 @@
+package com.enterprise.signup;
+
+import com.enterprise.AbstractIntegrationTest;
+import com.enterprise.feature.FeatureFlag;
+import com.enterprise.feature.FeatureFlagRepository;
+import com.enterprise.plan.PlatformPlan;
+import com.enterprise.plan.PlatformPlanRepository;
+import com.enterprise.tenant.TenantRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * P0-6 regression: previously provisionDefaultsForTenant was REQUIRES_NEW,
+ * which meant the new tenant row wasn't visible to the inner transaction
+ * and every insert hit an FK violation — every signup silently failed
+ * at flag provisioning.
+ *
+ * This test runs in its OWN transaction (NOT the test's rollback
+ * transaction) so the propagation semantics match production.
+ */
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+class SignupServiceIntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired SignupService signupService;
+    @Autowired TenantRepository tenantRepo;
+    @Autowired FeatureFlagRepository flagRepo;
+    @Autowired PlatformPlanRepository planRepo;
+
+    @Test
+    void signupCreatesTenantAndProvisionsAllDefaultFlags() {
+        // Arrange: ensure a plan exists
+        PlatformPlan plan = planRepo.findByCode("STARTER").orElseGet(() -> {
+            PlatformPlan p = new PlatformPlan();
+            p.setCode("STARTER");
+            p.setName("Starter");
+            p.setMonthlyPricePence(10000);
+            p.setActive(true);
+            return planRepo.save(p);
+        });
+
+        long initialTenantCount = tenantRepo.count();
+
+        // Act: request signup (customer-only auto-approves)
+        SignupService.SignupForm form = new SignupService.SignupForm();
+        form.setFullName("Test Signup User");
+        form.setEmail("signup-" + System.nanoTime() + "@test.com");
+        form.setPassword("Password123!");
+        form.setConfirmPassword("Password123!");
+        form.setPlanCode(plan.getCode());
+        form.setRoleIntents(List.of("CUSTOMER"));
+
+        SignupService.SignupResult result = signupService.requestSignup(
+                form, new MockHttpServletRequest());
+
+        // Assert: tenant created
+        assertThat(tenantRepo.count()).isEqualTo(initialTenantCount + 1);
+
+        // Assert: flags provisioned (P0-6 regression)
+        List<FeatureFlag> flags = flagRepo.findAllByTenantId(result.tenantId());
+        assertThat(flags)
+                .as("P0-6 regression: signup must provision default flags")
+                .isNotEmpty();
+        assertThat(flags).anyMatch(f -> f.getName().equals("WEBHOOKS"));
+        assertThat(flags).anyMatch(f -> f.getName().equals("REFUNDS"));
+        assertThat(flags).anyMatch(f -> f.getName().equals("SUSPICION_DETECTION"));
+
+        // Cleanup (since we opted out of rollback)
+        tenantRepo.deleteById(result.tenantId());
+    }
+}

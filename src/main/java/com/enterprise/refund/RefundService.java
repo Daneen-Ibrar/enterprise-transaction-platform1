@@ -5,6 +5,7 @@ import com.enterprise.events.RefundProcessedEvent;
 import com.enterprise.feature.FeatureFlagService;
 import com.enterprise.ledger.LedgerService;
 import com.enterprise.notification.NotificationService;
+import com.enterprise.tenant.TenantContext;
 import com.enterprise.transaction.Transaction;
 import com.enterprise.transaction.TransactionRepository;
 import com.enterprise.transaction.TransactionStatus;
@@ -53,10 +54,7 @@ public class RefundService {
     }
 
     public RefundEligibility evaluate(Transaction transaction) {
-        log.info("Evaluating refund eligibility for transaction {}", transaction.getId());
         List<RefundRule> rules = ruleRepository.findByActiveTrueOrderByRulePriorityAsc();
-
-        // ✅ Use SimpleEvaluationContext – safe, read-only, no method calls
         EvaluationContext context = SimpleEvaluationContext.forReadOnlyDataBinding().build();
         context.setVariable("amount", transaction.getAmount());
         context.setVariable("customerId", transaction.getCustomerId());
@@ -67,16 +65,14 @@ public class RefundService {
                 Boolean matches = parser.parseExpression(rule.getConditionExpression())
                         .getValue(context, Boolean.class);
                 if (Boolean.TRUE.equals(matches)) {
-                    log.info("Refund rule matched: action={}", rule.getAction());
                     return new RefundEligibility(rule.getAction(), rule.getRequiredPermission());
                 }
             } catch (Exception e) {
-                log.warn("Rule evaluation failed for expression {}: {}", rule.getConditionExpression(), e.getMessage());
-                // Fail secure: if rule evaluation fails, deny refund
+                log.warn("Rule evaluation failed for expression {}: {}",
+                        rule.getConditionExpression(), e.getMessage());
                 return new RefundEligibility("DENY", null);
             }
         }
-        log.warn("No matching refund rule, defaulting to DENY");
         return new RefundEligibility("DENY", null);
     }
 
@@ -86,107 +82,110 @@ public class RefundService {
             throw new RuntimeException("Refund feature is currently disabled.");
         }
 
-        log.info("Processing refund for transaction {} by admin {}", originalTransactionId, adminId);
         Transaction original = transactionRepository.findById(originalTransactionId)
                 .orElseThrow(() -> new RuntimeException("Transaction not found"));
+
+        // Guard: platform subscription charges cannot be refunded via this endpoint
+        if ("PLATFORM_SUBSCRIPTION".equals(original.getTransactionType())) {
+            throw new IllegalStateException(
+                    "Platform subscription charges cannot be refunded via this endpoint. " +
+                    "Manage platform billing separately.");
+        }
+
         if (original.getStatus() != TransactionStatus.SETTLED) {
             throw new IllegalStateException("Only settled transactions can be refunded");
         }
 
-        RefundEligibility eligibility = evaluate(original);
-        if ("DENY".equals(eligibility.getAction())) {
-            throw new RuntimeException("Refund not allowed by policy");
+        // Pin the tenant context to the ORIGINAL transaction's tenant so that
+        // ledger entries (debit/credit) land in the same tenant, even when a
+        // cross-tenant super-admin is performing the refund.
+        Long previousTenant = TenantContext.getTenantId();
+        TenantContext.setTenantId(original.getTenantId());
+        try {
+            RefundEligibility eligibility = evaluate(original);
+            if ("DENY".equals(eligibility.getAction())) {
+                throw new RuntimeException("Refund not allowed by policy");
+            }
+
+            Transaction refund = new Transaction(
+                    original.getInvoiceId(),
+                    original.getCustomerId(),
+                    original.getMerchantId(),
+                    original.getAmount().negate(),
+                    "refund-" + System.currentTimeMillis()
+            );
+            refund.setTenantId(original.getTenantId());
+            refund.setCurrency(original.getCurrency());
+            refund.setStatus(TransactionStatus.REFUNDED);
+            refund = transactionRepository.save(refund);
+
+            // Reverse the original debit/credit
+            ledgerService.recordCredit(original.getCustomerId(), original.getAmount(), refund.getId());
+            ledgerService.recordDebit(original.getMerchantId(), original.getAmount(), refund.getId());
+            ledgerService.validateTransactionBalance(refund.getId());
+
+            original.setStatus(TransactionStatus.REFUNDED);
+            transactionRepository.save(original);
+
+            Map<String, Object> beforeMap = new HashMap<>();
+            beforeMap.put("id", original.getId());
+            beforeMap.put("status", original.getStatus().name());
+            beforeMap.put("amount", original.getAmount());
+
+            Map<String, Object> afterMap = new HashMap<>();
+            afterMap.put("id", refund.getId());
+            afterMap.put("status", refund.getStatus().name());
+            afterMap.put("amount", refund.getAmount());
+
+            auditService.recordEvent(
+                    "REFUND_PROCESSED",
+                    adminId,
+                    Map.of(
+                            "originalTransactionId", originalTransactionId,
+                            "refundTransactionId", refund.getId(),
+                            "amount", original.getAmount(),
+                            "reason", reason
+                    ),
+                    "Transaction",
+                    refund.getId(),
+                    beforeMap,
+                    afterMap
+            );
+
+            notificationService.createNotification(original.getCustomerId(),
+                    "REFUND_RECEIVED", "Refund Processed",
+                    "Refund of " + original.getAmount() + " for transaction " + originalTransactionId,
+                    "/transactions/" + refund.getId());
+            notificationService.createNotification(original.getMerchantId(),
+                    "REFUND_ISSUED", "Refund Issued",
+                    "Refund of " + original.getAmount() + " to customer",
+                    "/transactions/" + refund.getId());
+
+            eventPublisher.publishEvent(new RefundProcessedEvent(refund, original));
+            return refund;
+        } finally {
+            // Restore the caller's tenant context
+            if (previousTenant != null) {
+                TenantContext.setTenantId(previousTenant);
+            } else {
+                TenantContext.clear();
+            }
         }
-
-        Transaction refund = new Transaction(
-                original.getInvoiceId(),
-                original.getMerchantId(),
-                original.getCustomerId(),
-                original.getAmount().negate(),
-                "refund-" + System.currentTimeMillis()
-        );
-        refund.setTenantId(original.getTenantId());
-        refund.setStatus(TransactionStatus.REFUNDED);
-        refund = transactionRepository.save(refund);
-
-        ledgerService.recordCredit(original.getCustomerId(), original.getAmount(), refund.getId());
-        ledgerService.recordDebit(original.getMerchantId(), original.getAmount(), refund.getId());
-
-        original.setStatus(TransactionStatus.REFUNDED);
-        transactionRepository.save(original);
-
-        Map<String, Object> beforeMap = new HashMap<>();
-        beforeMap.put("id", original.getId());
-        beforeMap.put("invoiceId", original.getInvoiceId());
-        beforeMap.put("customerId", original.getCustomerId());
-        beforeMap.put("merchantId", original.getMerchantId());
-        beforeMap.put("amount", original.getAmount());
-        beforeMap.put("currency", original.getCurrency());
-        beforeMap.put("status", original.getStatus().name());
-        beforeMap.put("idempotencyKey", original.getIdempotencyKey());
-        beforeMap.put("createdAt", original.getCreatedAt());
-        beforeMap.put("updatedAt", original.getUpdatedAt());
-
-        Map<String, Object> afterMap = new HashMap<>();
-        afterMap.put("id", refund.getId());
-        afterMap.put("invoiceId", refund.getInvoiceId());
-        afterMap.put("customerId", refund.getCustomerId());
-        afterMap.put("merchantId", refund.getMerchantId());
-        afterMap.put("amount", refund.getAmount());
-        afterMap.put("currency", refund.getCurrency());
-        afterMap.put("status", refund.getStatus().name());
-        afterMap.put("idempotencyKey", refund.getIdempotencyKey());
-        afterMap.put("createdAt", refund.getCreatedAt());
-        afterMap.put("updatedAt", refund.getUpdatedAt());
-
-        auditService.recordEvent(
-                "REFUND_PROCESSED",
-                adminId,
-                Map.of(
-                        "originalTransactionId", originalTransactionId,
-                        "refundTransactionId", refund.getId(),
-                        "amount", original.getAmount(),
-                        "reason", reason
-                ),
-                "Transaction",
-                refund.getId(),
-                beforeMap,
-                afterMap
-        );
-
-        notificationService.createNotification(original.getCustomerId(),
-                "REFUND_RECEIVED", "Refund Processed",
-                "Refund of " + original.getAmount() + " for transaction " + originalTransactionId,
-                "/transactions/" + refund.getId());
-        notificationService.createNotification(original.getMerchantId(),
-                "REFUND_ISSUED", "Refund Issued",
-                "Refund of " + original.getAmount() + " to customer",
-                "/transactions/" + refund.getId());
-
-        eventPublisher.publishEvent(new RefundProcessedEvent(refund, original));
-        log.info("Refund completed for transaction {}", originalTransactionId);
-
-        return refund;
     }
 
     public int bulkRefundTransactions(List<Long> transactionIds, Long adminId, String reason) {
-        log.info("Bulk refunding {} transactions by admin {}", transactionIds.size(), adminId);
         if (!featureFlagService.isEnabled("REFUNDS")) {
             throw new RuntimeException("Refund feature is currently disabled.");
         }
         int refundedCount = 0;
         for (Long txId : transactionIds) {
             try {
-                log.info("Attempting refund for transaction {}", txId);
                 processRefund(txId, adminId, reason);
                 refundedCount++;
-                log.info("Successfully refunded transaction {}", txId);
-                Thread.sleep(50);
             } catch (Exception e) {
                 log.error("Failed to refund transaction {}: {}", txId, e.getMessage(), e);
             }
         }
-        log.info("Bulk refund completed: {} out of {} successful", refundedCount, transactionIds.size());
         return refundedCount;
     }
 

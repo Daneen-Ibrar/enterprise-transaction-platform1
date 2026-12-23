@@ -41,10 +41,26 @@ public class UserActivityLogService {
         entry.setDetails(details);
         entry.setIpAddress(ipAddress);
         entry.setUserAgent(userAgent);
-        entry.setTenantId(TenantContext.getRequiredTenantId());
+
+        // ✅ Tenant resolution: try context first, then look up by userId.
+        //    During login failure, context is empty but we still need to
+        //    attribute the audit row to the right tenant.
+        Long tenantId = TenantContext.getTenantId();
+        if (tenantId == null && userId != null) {
+            tenantId = userRepository.findById(userId)
+                    .map(AppUser::getTenantId)
+                    .orElse(null);
+        }
+        if (tenantId == null) {
+            // Last resort: attribute to tenant 1 (system tenant).
+            // This only happens for events like "unknown email login attempt"
+            // where there's no user to derive the tenant from.
+            tenantId = 1L;
+        }
+        entry.setTenantId(tenantId);
 
         repository.save(entry);
-        log.info("Activity logged: userId={}, action={}", userId, action);
+        log.info("Activity logged: userId={}, action={}, tenantId={}", userId, action, tenantId);
     }
 
     @Transactional
@@ -60,10 +76,15 @@ public class UserActivityLogService {
         return repository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
     }
 
-    public Page<UserActivityLog> search(Long userId, String action, LocalDateTime startDate, LocalDateTime endDate, Pageable pageable) {
-        log.info("Searching activity logs: userId={}, action={}, start={}, end={}", userId, action, startDate, endDate);
+    public Page<UserActivityLog> search(Long userId,
+                                        String action,
+                                        LocalDateTime startDate,
+                                        LocalDateTime endDate,
+                                        Pageable pageable) {
 
-        // 👇 Get current user to check if they are Super Admin
+        log.info("Searching activity logs: userId={}, action={}, start={}, end={}",
+                userId, action, startDate, endDate);
+
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         AppUser currentUser = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User not found"));
@@ -71,31 +92,29 @@ public class UserActivityLogService {
         boolean isSuperAdmin = currentUser.getRoles().stream()
                 .anyMatch(r -> r.getName().equals("SUPER_ADMIN"));
 
-        if (isSuperAdmin) {
-            // Super Admin sees ALL logs (no tenant filter)
-            Specification<UserActivityLog> spec = Specification.where(null);
-            if (userId != null) {
-                spec = spec.and(UserActivityLogSpecifications.hasUserId(userId));
-            }
-            if (action != null && !action.isEmpty()) {
-                spec = spec.and(UserActivityLogSpecifications.hasAction(action));
-            }
-            if (startDate != null) {
-                spec = spec.and(UserActivityLogSpecifications.createdAtAfter(startDate));
-            }
-            if (endDate != null) {
-                spec = spec.and(UserActivityLogSpecifications.createdAtBefore(endDate));
-            }
-            Page<UserActivityLog> result = repository.findAll(spec, pageable);
-            log.info("Found {} logs (total pages {})", result.getTotalElements(), result.getTotalPages());
-            return result;
-        } else {
-            // Merchant Admin – only their own tenant
-            Long tenantId = TenantContext.getRequiredTenantId();
-            Page<UserActivityLog> result = repository.findAllByTenantId(tenantId, pageable);
-            log.info("Found {} logs (total pages {})", result.getTotalElements(), result.getTotalPages());
-            return result;
+        Specification<UserActivityLog> spec = Specification.where(null);
+        if (userId != null) {
+            spec = spec.and(UserActivityLogSpecifications.hasUserId(userId));
         }
+        if (action != null && !action.isEmpty()) {
+            spec = spec.and(UserActivityLogSpecifications.hasAction(action));
+        }
+        if (startDate != null) {
+            spec = spec.and(UserActivityLogSpecifications.createdAtAfter(startDate));
+        }
+        if (endDate != null) {
+            spec = spec.and(UserActivityLogSpecifications.createdAtBefore(endDate));
+        }
+
+        if (!isSuperAdmin) {
+            Long tenantId = TenantContext.getRequiredTenantId();
+            spec = spec.and(UserActivityLogSpecifications.hasTenantId(tenantId));
+        }
+
+        Page<UserActivityLog> result = repository.findAll(spec, pageable);
+        log.info("Found {} logs (total pages {})",
+                result.getTotalElements(), result.getTotalPages());
+        return result;
     }
 
     public List<String> getDistinctActions() {

@@ -1,7 +1,7 @@
 package com.enterprise.api;
 
 import com.enterprise.apikey.ApiKey;
-import com.enterprise.apikey.ApiKeyRepository; // 👈 ADD THIS IMPORT
+import com.enterprise.apikey.ApiKeyRepository;
 import com.enterprise.apikey.ApiKeyResponse;
 import com.enterprise.apikey.ApiKeyService;
 import com.enterprise.identity.AppUser;
@@ -21,14 +21,14 @@ import java.util.stream.Collectors;
 public class AdminApiKeyController {
 
     private final ApiKeyService apiKeyService;
-    private final ApiKeyRepository apiKeyRepository; // 👈 ADD THIS
+    private final ApiKeyRepository apiKeyRepository;
     private final UserRepository userRepository;
 
     public AdminApiKeyController(ApiKeyService apiKeyService,
-                                 ApiKeyRepository apiKeyRepository, // 👈 ADD THIS
+                                 ApiKeyRepository apiKeyRepository,
                                  UserRepository userRepository) {
         this.apiKeyService = apiKeyService;
-        this.apiKeyRepository = apiKeyRepository; // 👈 ADD THIS
+        this.apiKeyRepository = apiKeyRepository;
         this.userRepository = userRepository;
     }
 
@@ -37,13 +37,11 @@ public class AdminApiKeyController {
                 .orElseThrow(() -> new RuntimeException("User not found"));
     }
 
-    // View page (HTML)
     @GetMapping
     public String listKeysPage(Model model) {
         return "admin/api-keys";
     }
 
-    // REST endpoint for listing with filters
     @GetMapping("/list")
     @ResponseBody
     public List<ApiKeyResponse> listKeys(@RequestParam(required = false) Boolean active,
@@ -52,16 +50,14 @@ public class AdminApiKeyController {
         AppUser admin = getCurrentAdmin(authentication);
         Long tenantId = admin.getTenantId();
 
-        List<ApiKey> allKeys = apiKeyRepository.findAllByTenantId(tenantId); // ✅ now works
+        List<ApiKey> allKeys = apiKeyRepository.findAllByTenantId(tenantId);
 
-        // Filter by active status
         if (active != null) {
             allKeys = allKeys.stream()
                     .filter(k -> k.isActive() == active)
                     .collect(Collectors.toList());
         }
 
-        // Filter by search term
         if (search != null && !search.trim().isEmpty()) {
             String term = search.trim().toLowerCase();
             allKeys = allKeys.stream()
@@ -79,10 +75,13 @@ public class AdminApiKeyController {
     @PostMapping("/generate")
     @ResponseBody
     public ApiKeyResponse generateKey(@RequestParam String name, Authentication authentication) {
-        AppUser admin = userRepository.findByEmail(authentication.getName())
-                .orElseThrow(() -> new RuntimeException("User not found"));
-        ApiKey key = apiKeyService.generateApiKey(admin, name);
-        return new ApiKeyResponse(key);
+        AppUser admin = getCurrentAdmin(authentication);
+        
+        // ✅ FIX: Call the method that returns the plaintext
+        ApiKeyService.GeneratedApiKey generated = apiKeyService.generateApiKeyWithPlaintext(admin, name);
+        
+        // ✅ Construct the response with both the entity and the plaintext key
+        return new ApiKeyResponse(generated.entity(), generated.plaintext());
     }
 
     @PostMapping("/{id}/revoke")

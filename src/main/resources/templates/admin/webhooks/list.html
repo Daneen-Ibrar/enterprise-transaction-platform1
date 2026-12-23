@@ -1,88 +1,180 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
-    <title>Webhooks</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Webhooks · PayFlow</title>
+    <link href="https://fonts.googleapis.com/css2?family=Lexend+Deca:wght@100..900&display=swap" rel="stylesheet">
     <style>
-        body { font-family: Arial, sans-serif; padding: 20px; }
-        .container { max-width: 1200px; margin: 0 auto; }
-        .btn { padding: 6px 12px; border: none; border-radius: 4px; cursor: pointer; text-decoration: none; display: inline-block; font-size: 0.85em; }
-        .btn-create { background: #2d7a3a; color: white; }
-        .btn-edit { background: #3498db; color: white; }
-        .btn-delete { background: #c0392b; color: white; }
-        .btn-toggle { background: #f39c12; color: white; }
-        .btn-deliveries { background: #8e44ad; color: white; }
-        .btn-simulator { background: #1abc9c; color: white; }
-        table { border-collapse: collapse; width: 100%; margin-top: 15px; }
-        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-        th { background: #f2f2f2; }
-        .badge { padding: 2px 8px; border-radius: 12px; color: white; }
-        .badge-active { background: #2d7a3a; }
-        .badge-inactive { background: #c0392b; }
-        .feature-toggle { margin: 10px 0; }
-        .feature-toggle label { margin-right: 20px; }
-        .actions-row { display: flex; gap: 5px; flex-wrap: wrap; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body {
+            font-family: 'Lexend Deca', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            font-weight: 300; background: #f0f4f8; color: #0f172a; padding: 24px; min-height: 100vh;
+        }
+        .container { max-width: 1300px; margin: 0 auto; }
+
+        .page-header {
+            background: linear-gradient(135deg, #0b1a33 0%, #1a3a6e 50%, #2d6bb8 100%);
+            border-radius: 16px; padding: 28px 32px; margin-bottom: 24px;
+            color: white; box-shadow: 0 12px 32px rgba(11,26,51,0.2);
+        }
+        .page-header-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .page-header h1 { font-size: 1.5rem; font-weight: 500; color: white; display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+        .header-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+
+        .back-link, .header-chip {
+            display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
+            font-size: 0.8125rem; padding: 8px 16px; border-radius: 9999px;
+            transition: all 0.15s ease; border: 1px solid transparent;
+        }
+        .back-link { color: rgba(255,255,255,0.9); background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.2); }
+        .back-link:hover { background: rgba(255,255,255,0.2); color: white; }
+        .chip-create { background: rgba(255,255,255,0.95); color: #0b1a33; }
+        .chip-create:hover { background: white; transform: translateY(-1px); }
+        .chip-simulator { background: rgba(139,92,246,0.9); color: white; }
+        .chip-simulator:hover { background: #7c3aed; transform: translateY(-1px); }
+        .chip-deliveries { background: rgba(59,130,246,0.9); color: white; }
+        .chip-deliveries:hover { background: #2563eb; transform: translateY(-1px); }
+
+        .flash { padding: 14px 20px; border-radius: 12px; margin-bottom: 16px; font-size: 0.875rem; display: flex; align-items: center; gap: 10px; }
+        .flash-success { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+        .flash-error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+
+        .feature-card {
+            background: white; border-radius: 16px; padding: 18px 24px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.06); border: 1px solid rgba(226,232,240,0.6);
+            margin-bottom: 20px; display: flex; align-items: center; gap: 12px;
+        }
+        .feature-card .label { font-size: 0.8125rem; color: #334155; }
+        .feature-card input[type="checkbox"] { width: 18px; height: 18px; accent-color: #2d6bb8; cursor: not-allowed; }
+
+        .card { background: white; border-radius: 16px; padding: 8px 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); border: 1px solid rgba(226,232,240,0.6); overflow: hidden; }
+
+        .data-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+        .data-table th { text-align: left; font-size: 0.7rem; font-weight: 500; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em; padding: 14px 16px; border-bottom: 1px solid #f1f5f9; background: #fafbfc; }
+        .data-table td { padding: 16px; border-bottom: 1px solid #f1f5f9; font-size: 0.875rem; color: #334155; vertical-align: middle; }
+        .data-table tr:last-child td { border-bottom: none; }
+        .data-table tbody tr:hover td { background: #fafbfc; }
+        .data-table td.mono { font-family: 'SF Mono', Monaco, Consolas, monospace; font-size: 0.8125rem; font-weight: 500; color: #0f172a; }
+        .data-table td.name-cell { font-weight: 500; color: #0f172a; }
+        .data-table td.url-cell { font-family: 'SF Mono', Monaco, Consolas, monospace; font-size: 0.75rem; color: #4f46e5; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .data-table td.tenant-cell { font-family: 'SF Mono', Monaco, Consolas, monospace; font-size: 0.75rem; color: #64748b; }
+
+        .badge { display: inline-block; padding: 4px 12px; border-radius: 9999px; font-size: 0.65rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; }
+        .badge-active { background: #d1fae5; color: #065f46; }
+        .badge-inactive { background: #fee2e2; color: #991b1b; }
+
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border: none; border-radius: 10px; cursor: pointer; font-size: 0.75rem; font-family: 'Lexend Deca', sans-serif; text-decoration: none; transition: all 0.15s ease; white-space: nowrap; }
+        .btn-edit { background: #3b82f6; color: white; box-shadow: 0 4px 12px rgba(59,130,246,0.2); }
+        .btn-edit:hover { background: #2563eb; transform: translateY(-1px); }
+        .btn-toggle-on { background: #f59e0b; color: white; }
+        .btn-toggle-on:hover { background: #d97706; transform: translateY(-1px); }
+        .btn-toggle-off { background: #10b981; color: white; }
+        .btn-toggle-off:hover { background: #059669; transform: translateY(-1px); }
+        .btn-delete { background: #f1f5f9; color: #475569; }
+        .btn-delete:hover { background: #fee2e2; color: #dc2626; }
+        .btn-deliveries { background: #8b5cf6; color: white; box-shadow: 0 4px 12px rgba(139,92,246,0.2); }
+        .btn-deliveries:hover { background: #7c3aed; transform: translateY(-1px); }
+
+        .action-cell { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+        .action-cell form { display: inline; margin: 0; }
+
+        .empty { text-align: center; padding: 60px 20px; color: #94a3b8; font-size: 0.875rem; }
+        .empty .emoji { font-size: 2.5rem; display: block; margin-bottom: 12px; }
+
+        @media (max-width: 1000px) {
+            .data-table { display: block; overflow-x: auto; }
+            .data-table th, .data-table td { white-space: nowrap; }
+        }
     </style>
 </head>
 <body>
 <div class="container">
-    <h1>🌐 Webhook Configurations</h1>
-    <a href="/dashboard">← Back to Dashboard</a>
+
+    <div class="page-header">
+        <div class="page-header-top">
+            <a href="/dashboard" class="back-link">← Back to Dashboard</a>
+        </div>
+        <h1><span style="font-size:1.5rem;">🌐</span> Webhook Configurations</h1>
+        <div class="header-actions">
+            <a href="/admin/webhooks/create" class="header-chip chip-create">➕ Create Webhook</a>
+            <a href="/admin/webhooks/simulator" class="header-chip chip-simulator">🧪 Simulator</a>
+            <a href="/admin/webhook-deliveries" class="header-chip chip-deliveries">📤 All Deliveries</a>
+        </div>
+    </div>
+
+    <!-- Flash -->
+    <div th:if="${success}" class="flash flash-success">
+        <span>✅</span><span th:text="${success}">Success</span>
+    </div>
+    <div th:if="${error}" class="flash flash-error">
+        <span>❌</span><span th:text="${error}">Error</span>
+    </div>
 
     <!-- Feature flag -->
-    <div class="feature-toggle">
-        <form method="post" th:action="@{/admin/features/toggle}">
-            <input type="hidden" name="id" value="1" />
-            <label>
-                <input type="checkbox" th:checked="${webhooksEnabled}" disabled />
-                Webhooks enabled (feature flag)
-            </label>
-        </form>
+    <div class="feature-card">
+        <input type="checkbox" th:checked="${webhooksEnabled}" disabled />
+        <span class="label">Webhooks enabled (feature flag)</span>
+        <a href="/admin/features" style="margin-left:auto; color:#4f46e5; font-size:0.75rem; font-weight:500; text-decoration:none;">Manage →</a>
     </div>
 
-    <div style="margin: 15px 0; display: flex; gap: 10px; flex-wrap: wrap;">
-        <a href="/admin/webhooks/create" class="btn btn-create">+ Create Webhook</a>
-        <a href="/admin/webhooks/simulator" class="btn btn-simulator">🧪 Webhook Simulator</a>
-        <a href="/admin/webhook-deliveries" class="btn btn-deliveries">📤 All Deliveries</a>
+    <!-- Table -->
+    <div class="card">
+        <table class="data-table" th:unless="${webhooks == null or webhooks.empty}">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>URL</th>
+                    <th>Event Type</th>
+                    <th th:if="${isSuperAdmin}">Tenant</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="config : ${webhooks}" th:if="${config != null}">
+                    <td class="mono" th:text="${config.id}">1</td>
+                    <td class="name-cell" th:text="${config.name}">My Webhook</td>
+                    <td class="url-cell" th:text="${config.url}" th:title="${config.url}">https://example.com</td>
+                    <td class="mono" th:text="${config.eventType}">TRANSACTION_SETTLED</td>
+                    <td th:if="${isSuperAdmin}" class="tenant-cell" th:text="${config.tenantId}">1</td>
+                    <td>
+                        <span th:if="${config.active}" class="badge badge-active">Active</span>
+                        <span th:unless="${config.active}" class="badge badge-inactive">Inactive</span>
+                    </td>
+                    <td th:text="${#temporals.format(config.createdAt, 'dd MMM yyyy')}">01 Jan 2026</td>
+                    <td>
+                        <div class="action-cell">
+                            <a th:href="@{/admin/webhooks/{id}/edit(id=${config.id})}" class="btn btn-edit">✏️ Edit</a>
+
+                            <form th:action="@{/admin/webhooks/{id}/toggle(id=${config.id})}" method="post">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                                <button type="submit" class="btn"
+                                        th:classappend="${config.active ? 'btn-toggle-on' : 'btn-toggle-off'}"
+                                        th:text="${config.active ? '⏸ Deactivate' : '▶ Activate'}">Toggle</button>
+                            </form>
+
+                            <a th:href="@{/admin/webhook-deliveries(configId=${config.id})}" class="btn btn-deliveries">📤 Deliveries</a>
+
+                            <form th:action="@{/admin/webhooks/{id}/delete(id=${config.id})}" method="post"
+                                  onsubmit="return confirm('Delete this webhook?');">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                                <button type="submit" class="btn btn-delete">🗑️</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div th:if="${webhooks == null or webhooks.empty}" class="empty">
+            <span class="emoji">🌐</span>
+            <p>No webhooks configured.</p>
+        </div>
     </div>
 
-    <table>
-        <thead>
-            <tr>
-                <th>ID</th>
-                <th>Name</th>
-                <th>URL</th>
-                <th>Event Type</th>
-                <th>Status</th>
-                <th>Created</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr th:each="config : ${webhooks}" th:if="${config != null}">
-                <td th:text="${config.id}">1</td>
-                <td th:text="${config.name}">My Webhook</td>
-                <td th:text="${config.url}">https://example.com</td>
-                <td th:text="${config.eventType}">TRANSACTION_SETTLED</td>
-                <td>
-                    <span class="badge" th:classappend="${config.active ? 'badge-active' : 'badge-inactive'}"
-                          th:text="${config.active ? '✅ Active' : '❌ Inactive'}">Active</span>
-                </td>
-                <td th:text="${config.createdAt}">2026-01-01</td>
-                <td>
-                    <div class="actions-row">
-                        <a th:href="@{/admin/webhooks/{id}/edit(id=${config.id})}" class="btn btn-edit">Edit</a>
-                        <a th:href="@{/admin/webhooks/{id}/toggle(id=${config.id})}" class="btn btn-toggle">Toggle</a>
-                        <a th:href="@{/admin/webhooks/{id}/delete(id=${config.id})}" class="btn btn-delete" onclick="return confirm('Delete this webhook?')">Delete</a>
-                        <a th:href="@{/admin/webhook-deliveries(configId=${config.id})}" class="btn btn-deliveries">Deliveries</a>
-                    </div>
-                </td>
-            </tr>
-        </tbody>
-    </table>
-
-    <div th:if="${webhooks.empty}" style="text-align:center; color:#888; padding:20px;">
-        No webhooks configured.
-    </div>
 </div>
 </body>
 </html>
